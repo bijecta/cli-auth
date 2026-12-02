@@ -102,3 +102,13 @@ on LTS, so a package that targets only `net11.0` would exclude them.
   only where they also compile for `net10.0`, or not at all; a feature never forks behaviour by target.
 - Native AOT analysis covers both targets; the AOT-published sample uses `net11.0`.
 - Lock files are regenerated once for the new targets. No package dependency changes as part of this.
+
+C# 15 features checked against `net10.0` with .NET SDK 11.0.100 (`LangVersion` 15), each in a scratch file in Core
+that was deleted afterwards:
+
+- `union` declaration: compiles for net10.0: no (CS0518 `IUnion` and CS0656 `UnionAttribute` are missing); yes for net11.0.
+- `closed` class: compiles for net10.0: no (CS0656 `IsClosedTypeAttribute` is missing); yes for net11.0.
+- Extension indexer (`extension(string s) { public char this[...] }`): compiles for net10.0: yes.
+- Labelled `break` out of nested loops: compiles for net10.0: yes.
+
+Unions and closed classes therefore stay out of the libraries unless the runtime types are polyfilled.

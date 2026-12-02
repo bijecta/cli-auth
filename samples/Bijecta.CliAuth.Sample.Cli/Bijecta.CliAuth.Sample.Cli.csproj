@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <TargetFrameworks>net11.0</TargetFrameworks>
     <AssemblyName>bijecta-auth</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
