@@ -39,9 +39,16 @@ HTTP and DI layer, then the first preview.
   [ADR 0011](decisions/0011-protected-storage.md) and the toolchain amendment to
   [ADR 0003](decisions/0003-protocol-dependency-selection.md). The task-by-task
   implementation plan is internal: it lives in the parent workspace, outside Git.
-- **Next action:** the maintainer installs the .NET 11 SDK locally; then the toolchain
-  step (SDK 11, both target frameworks, C# 15, both runtimes in CI) on a branch cut from
-  `main` once PR #14 and this design branch are merged.
+- Implemented locally on branch `milestone-3/toolchain` (not yet pushed): the toolchain step
+  (.NET SDK 11.0.100, libraries and tests on `net10.0;net11.0`, `LangVersion` 15, sample and helper
+  processes on `net11.0`, CI installs the .NET 10 runtime next to the pinned SDK). Verified on macOS:
+  zero-warning Release build of both solutions, locked restores pass for both, format checks pass,
+  `net11.0` tests 457 passed and 4 skipped (Windows-only), every library builds with `IsAotCompatible`
+  without warnings, and the osx-arm64 AOT publish of the sample (`-f net11.0`) runs. The `net10.0` test
+  runs were not executed locally because the .NET 10 runtime was not installed yet. C# 15 findings are in
+  the ADR 0003 amendment.
+- **Next action:** the controller pushes PR A (this branch) and records the hosted run (all seven
+  checks, including `net10.0` tests); then the next protected-storage task.
 
 ## Rules for every milestone
 

@@ -32,7 +32,9 @@ the [decision records](docs/decisions/) for the reasoning behind architectural c
 
 ## Development
 
-Install the SDK pinned in `global.json`, then run from this directory:
+Install the .NET 11 SDK pinned in `global.json` and the .NET 10 runtime (libraries and tests
+target `net10.0` and `net11.0`; the sample and test helper processes target `net11.0`), then
+run from this directory:
 
 ```sh
 dotnet restore Bijecta.CliAuth.slnx --locked-mode
@@ -56,7 +58,7 @@ result does not depend on the OS), and on each OS publishes the sample with Nati
 and smoke-tests the binary. The format check also runs on Linux only:
 
 ```sh
-dotnet publish samples/Bijecta.CliAuth.Sample.Cli -c Release -r <rid> -p:PublishAot=true -o artifacts/aot
+dotnet publish samples/Bijecta.CliAuth.Sample.Cli -c Release -r <rid> -f net11.0 -p:PublishAot=true -o artifacts/aot
 ```
 
 Those builds restore without locked mode and rewrites lock files with runtime-specific

@@ -9,11 +9,11 @@
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" PrivateAssets="all" />
     <Using Include="Xunit" />
     <ProjectReference Include="../../src/Bijecta.CliAuth.Storage.File/Bijecta.CliAuth.Storage.File.csproj" />
-    <ProjectReference Include="../Bijecta.CliAuth.LockProcess/Bijecta.CliAuth.LockProcess.csproj" ReferenceOutputAssembly="false"
+    <ProjectReference Include="../Bijecta.CliAuth.LockProcess/Bijecta.CliAuth.LockProcess.csproj" ReferenceOutputAssembly="false" SetTargetFramework="TargetFramework=net11.0"
       OutputItemType="LockProcessAssembly" />
   </ItemGroup>
   <!-- Copy from the helper's resolved output (honours configuration, RID, and output overrides), including subfolders. -->
-  <Target Name="CopyLockProcess" AfterTargets="Build">
+  <Target Name="CopyLockProcess" AfterTargets="Build" Condition="'$(TargetFramework)' != ''">
     <PropertyGroup>
       <LockProcessOutputDirectory>@(LockProcessAssembly->'%(RootDir)%(Directory)')</LockProcessOutputDirectory>
     </PropertyGroup>

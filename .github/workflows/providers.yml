@@ -52,6 +52,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+          dotnet-version: 10.0.x
       - name: Restore locked integration dependencies
         run: dotnet restore Bijecta.CliAuth.IntegrationTests.slnx --locked-mode
       - name: Build integration tests
