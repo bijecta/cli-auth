@@ -75,7 +75,6 @@ public sealed class ProtectedRecordCodecTests
     [InlineData("wrong-key")]
     [InlineData("wrong-key-id")]
     [InlineData("other-session-key")]
-    [InlineData("truncated-below-header")]
     [InlineData("bad-magic")]
     [InlineData("version-2")]
     public void TamperedOrMismatchedRecordsAreCorrupt(string change)
@@ -92,7 +91,6 @@ public sealed class ProtectedRecordCodecTests
             case "wrong-key": key = NewKey(); break;
             case "wrong-key-id": keyId = Guid.Parse("00000000-0000-0000-0000-000000000001"); break;
             case "other-session-key": sessionKey = OtherSession; break;
-            case "truncated-below-header": record = record[..(ProtectedRecordCodec.HeaderSize + ProtectedRecordCodec.TagSize - 1)]; break;
             case "bad-magic": record[0] = (byte)'X'; break;
             case "version-2": record[4] = 2; break;
             default: throw new ArgumentOutOfRangeException(nameof(change), change, null);
@@ -101,5 +99,48 @@ public sealed class ProtectedRecordCodecTests
         var error = Assert.Throws<CliAuthException>(() => ProtectedRecordCodec.Decrypt(key, keyId, sessionKey, record));
         Assert.Equal(AuthErrorCode.StorageCorrupt, error.ErrorCode);
         Assert.Null(error.InnerException);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    [InlineData(16)]
+    [InlineData(32)]
+    public void RecordsShorterThanHeaderPlusTagAreCorrupt(int length)
+    {
+        var key = NewKey();
+        var record = ProtectedRecordCodec.Encrypt(key, KeyId, Session, Plaintext);
+        var error = Assert.Throws<CliAuthException>(() => ProtectedRecordCodec.Decrypt(key, KeyId, Session, record.AsSpan(0, length)));
+        Assert.Equal(AuthErrorCode.StorageCorrupt, error.ErrorCode);
+        Assert.Null(error.InnerException);
+    }
+
+    [Fact]
+    public void AssociatedDataMatchesTheSpecifiedLayout()
+    {
+        var key = NewKey();
+        var record = ProtectedRecordCodec.Encrypt(key, KeyId, Session, Plaintext);
+
+        var domain = Encoding.UTF8.GetBytes("Bijecta.CliAuth.Protected/v1");
+        var sessionKeyBytes = Encoding.UTF8.GetBytes(Session.Value);
+        var associatedData = new byte[domain.Length + 1 + 16 + sessionKeyBytes.Length];
+        domain.CopyTo(associatedData, 0);
+        associatedData[domain.Length] = 1;
+        Assert.True(KeyId.TryWriteBytes(associatedData.AsSpan(domain.Length + 1, 16), bigEndian: true, out _));
+        sessionKeyBytes.CopyTo(associatedData, domain.Length + 17);
+
+        var decrypted = new byte[Plaintext.Length];
+        using var aes = new AesGcm(key, 16);
+        aes.Decrypt(record.AsSpan(5, 12), record.AsSpan(17, record.Length - 17 - 16), record.AsSpan(record.Length - 16), decrypted, associatedData);
+        Assert.Equal(Plaintext, decrypted);
+    }
+
+    [Fact]
+    public void NullSessionKeyIsAProgrammingError()
+    {
+        var key = NewKey();
+        var record = ProtectedRecordCodec.Encrypt(key, KeyId, Session, Plaintext);
+        Assert.Throws<ArgumentNullException>(() => ProtectedRecordCodec.Encrypt(key, KeyId, null!, Plaintext));
+        Assert.Throws<ArgumentNullException>(() => ProtectedRecordCodec.Decrypt(key, KeyId, null!, record));
     }
 }

@@ -39,22 +39,18 @@ HTTP and DI layer, then the first preview.
   [ADR 0011](decisions/0011-protected-storage.md) and the toolchain amendment to
   [ADR 0003](decisions/0003-protocol-dependency-selection.md). The task-by-task
   implementation plan is internal: it lives in the parent workspace, outside Git.
-- Implemented locally on branch `milestone-3/toolchain` (not yet pushed): the toolchain step
-  (.NET SDK 11.0.100, libraries and tests on `net10.0;net11.0`, `LangVersion` 15, sample and helper
-  processes on `net11.0`, CI installs the .NET 10 runtime next to the pinned SDK). Verified on macOS:
-  zero-warning Release build of both solutions, locked restores pass for both, format checks pass,
-  `net11.0` tests 457 passed and 4 skipped (Windows-only), every library builds with `IsAotCompatible`
-  without warnings, and the osx-arm64 AOT publish of the sample (`-f net11.0`) runs. The `net10.0` test
-  runs were not executed locally because the .NET 10 runtime was not installed yet. C# 15 findings are in
-  the ADR 0003 amendment.
+- Done: the milestone 3 toolchain step (PR #16, merged as `deb747d`; hosted run: all seven checks passed,
+  Ubuntu job 922 tests across both targets): .NET SDK 11.0.100, libraries and tests on `net10.0;net11.0`,
+  `LangVersion` 15, sample and helper processes on `net11.0`, CI installs the .NET 10 runtime next to the
+  pinned SDK. C# 15 findings are in the ADR 0003 amendment.
 - Implemented locally on branch `milestone-3/protected-core` (not yet pushed): milestone 3 Tasks 2-3. Task 2 (shared
   storage refactor, `a26b3c1`): the plaintext store's file machinery lives in `src/Shared.Storage` (including the new
   `SessionRecordFiles`) and compiles into every storage assembly, with a reusable store conformance suite
   (`tests/Shared.Conformance`) run against `FileTokenStore`. Task 3: `ProtectedRecordCodec` in
   `src/Shared.Storage/Protected`, the AES-256-GCM record format of ADR 0011 (header `BCAP` + version + nonce,
   associated data binding version, key id, and session key; every decrypt failure is `StorageCorrupt`), with
-  `ProtectedRecordCodecTests` (AES-GCM support, round trip, header, nonce uniqueness, 9 tamper cases). Verified on
-  macOS: zero-warning Release build, locked restores, format checks, `net11.0` tests all passing, and every library
+  `ProtectedRecordCodecTests` (AES-GCM support, round trip, header, nonce uniqueness, 8 tamper cases, short records, a known-answer associated-data check). Verified on
+  macOS: zero-warning Release build, locked restores, format checks, `net11.0` tests 487 passed and 4 skipped (Windows-only), and every library
   builds with `IsAotCompatible` without warnings. `net10.0` tests were not run locally. PR A is merged (`deb747d`).
 - **Next action:** Task 4 (keyring calls and key lifecycle), then Task 5; PR B after Task 5.
 

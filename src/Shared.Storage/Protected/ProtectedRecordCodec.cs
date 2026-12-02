@@ -19,6 +19,7 @@ internal static class ProtectedRecordCodec
 
     internal static byte[] Encrypt(ReadOnlySpan<byte> key, Guid keyId, SessionKey sessionKey, ReadOnlySpan<byte> plaintext)
     {
+        ArgumentNullException.ThrowIfNull(sessionKey);
         if (key.Length != KeySize)
         {
             throw new CliAuthException(AuthErrorCode.InvalidRequest);
@@ -47,6 +48,7 @@ internal static class ProtectedRecordCodec
 
     internal static byte[] Decrypt(ReadOnlySpan<byte> key, Guid keyId, SessionKey sessionKey, ReadOnlySpan<byte> record)
     {
+        ArgumentNullException.ThrowIfNull(sessionKey);
         if (key.Length != KeySize
             || record.Length < HeaderSize + TagSize
             || !record[..4].SequenceEqual(Magic)
