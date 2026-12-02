@@ -1,0 +1,83 @@
+using Bijecta.CliAuth.Core;
+using Bijecta.CliAuth.Storage.Internal;
+
+namespace Bijecta.CliAuth.StorageTests;
+
+// Thread-safe in-memory key protector for key-lifecycle tests. Every call is logged before it acts.
+internal sealed class FakeKeyProtector : IStoreKeyProtector
+{
+    private readonly Lock _gate = new();
+    private readonly Dictionary<Guid, byte[]> _keys = [];
+    private readonly List<(string Operation, Guid KeyId)> _log = [];
+    private readonly TaskCompletionSource _slowSaveStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private volatile bool _unavailable;
+    private int _failNextSave;
+
+    /// <summary>When true, every call reports the keyring as unavailable.</summary>
+    internal bool Unavailable { get => _unavailable; set => _unavailable = value; }
+
+    /// <summary>
+    /// When set, saves block like a stuck native call inside <see cref="KeyringCall"/> (as platform protectors run
+    /// them) until its deadline on this clock cancels them.
+    /// </summary>
+    internal TimeProvider? SlowSaveClock { get; init; }
+
+    /// <summary>Completes once a slow save is pending with its deadline armed.</summary>
+    internal Task SlowSaveStarted => _slowSaveStarted.Task;
+
+    internal void FailNextSave() => Volatile.Write(ref _failNextSave, 1);
+
+    internal IReadOnlyList<(string Operation, Guid KeyId)> Log { get { lock (_gate) { return [.. _log]; } } }
+
+    internal IReadOnlyDictionary<Guid, byte[]> Keys { get { lock (_gate) { return new Dictionary<Guid, byte[]>(_keys); } } }
+
+    internal void Remove(Guid keyId) { lock (_gate) { _keys.Remove(keyId); } }
+
+    public ValueTask<KeyLookup> LoadAsync(Guid keyId, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            _log.Add(("Load", keyId));
+            if (_unavailable) { return ValueTask.FromResult(new KeyLookup(KeyLookupStatus.Unavailable, null)); }
+            return ValueTask.FromResult(_keys.TryGetValue(keyId, out var key)
+                ? new KeyLookup(KeyLookupStatus.Found, [.. key])
+                : new KeyLookup(KeyLookupStatus.NotFound, null));
+        }
+    }
+
+    public async ValueTask SaveAsync(Guid keyId, byte[] key, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        lock (_gate) { _log.Add(("Save", keyId)); }
+        if (_unavailable || Interlocked.Exchange(ref _failNextSave, 0) == 1)
+        {
+            throw new CliAuthException(AuthErrorCode.StorageUnavailable);
+        }
+        if (SlowSaveClock is { } clock)
+        {
+            // RunAsync arms its deadline before returning, so a test may advance the clock once this signals.
+            var pending = KeyringCall.RunAsync(token =>
+            {
+                token.WaitHandle.WaitOne(TimeSpan.FromSeconds(30));
+                token.ThrowIfCancellationRequested();
+                return 0;
+            }, KeyringCall.DefaultDeadline, clock, ct);
+            _slowSaveStarted.TrySetResult();
+            await pending.ConfigureAwait(false);
+        }
+        lock (_gate) { _keys[keyId] = [.. key]; }
+    }
+
+    public ValueTask DeleteAsync(Guid keyId, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            _log.Add(("Delete", keyId));
+            if (_unavailable) { throw new CliAuthException(AuthErrorCode.StorageUnavailable); }
+            _keys.Remove(keyId);
+        }
+        return ValueTask.CompletedTask;
+    }
+}

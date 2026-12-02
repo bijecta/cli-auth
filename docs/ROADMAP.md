@@ -52,7 +52,11 @@ HTTP and DI layer, then the first preview.
   `ProtectedRecordCodecTests` (AES-GCM support, round trip, header, nonce uniqueness, 8 tamper cases, short records, a known-answer associated-data check). Verified on
   macOS: zero-warning Release build, locked restores, format checks, `net11.0` tests 487 passed and 4 skipped (Windows-only), and every library
   builds with `IsAotCompatible` without warnings. `net10.0` tests were not run locally. PR A is merged (`deb747d`).
-- **Next action:** Task 4 (keyring calls and key lifecycle), then Task 5; PR B after Task 5.
+- Task 4 implemented locally: `KeyringCall` (10 s / 60 s deadlines on a `TimeProvider`, abandoned calls observed), the
+  `IStoreKeyProtector` contract, and `StoreKeyManager` (`store.json` key id, key created only under the store-wide lease,
+  unavailable never replaces); `KeyringCallTests` 5 and `StoreKeyManagerTests` 28 passed 10 runs in a row; `net11.0`
+  solution 520 passed, 4 skipped; format and per-library AOT builds clean. `net10.0` tests were not run locally.
+- **Next action:** Task 5 (ProtectedFileStore), then PR B.
 
 ## Rules for every milestone
 

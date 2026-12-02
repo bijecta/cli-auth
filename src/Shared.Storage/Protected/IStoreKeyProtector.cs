@@ -1,0 +1,35 @@
+namespace Bijecta.CliAuth.Storage.Internal;
+
+/// <summary>The three outcomes of a key lookup (ADR 0011, "Key lifecycle").</summary>
+internal enum KeyLookupStatus
+{
+    /// <summary>The keyring returned the key.</summary>
+    Found,
+
+    /// <summary>The keyring definitively reported that no key exists under this id.</summary>
+    NotFound,
+
+    /// <summary>Locked, refused, no session bus, a missing library, a timeout, or any other failure.</summary>
+    Unavailable
+}
+
+/// <summary>A lookup result; <see cref="Key"/> is set only when <see cref="Status"/> is Found.</summary>
+internal readonly record struct KeyLookup(KeyLookupStatus Status, byte[]? Key);
+
+/// <summary>
+/// Keeps a store's key in the OS keyring under its key id. Platform implementations run native calls through
+/// <see cref="KeyringCall"/>.
+/// </summary>
+internal interface IStoreKeyProtector
+{
+    ValueTask<KeyLookup> LoadAsync(Guid keyId, CancellationToken ct);
+
+    /// <summary>Stores the key; failure is <c>CliAuthException(StorageUnavailable)</c>.</summary>
+    ValueTask SaveAsync(Guid keyId, byte[] key, CancellationToken ct);
+
+    /// <summary>Removes the key, best effort; a missing key is success.</summary>
+    ValueTask DeleteAsync(Guid keyId, CancellationToken ct);
+}
+
+/// <summary>A store's resolved key. The bytes are shared with the manager's cache and must not be modified.</summary>
+internal sealed record StoreKey(Guid KeyId, byte[] Key);
