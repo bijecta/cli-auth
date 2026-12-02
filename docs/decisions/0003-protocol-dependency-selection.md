@@ -88,3 +88,17 @@ Accepted after joint review of the feasibility evidence and explicit maintainer
 approval. Retain the runnable spikes as supporting evidence and an upgrade baseline.
 Core contracts, internal adapters, complete flow tests, and the real-provider fixture
 remain implementation work; this ADR does not certify the package as production ready.
+
+## Amendment: toolchain, .NET 11 and C# 15 (accepted 2026-12-02)
+
+.NET 11 and C# 15 shipped on 2026-11-10. .NET 11 is a Standard Term Support release; .NET 10 is the
+current Long Term Support release. Both are supported until November 2028. Teams building CLIs often stay
+on LTS, so a package that targets only `net11.0` would exclude them.
+
+- Build with the .NET 11 SDK (`global.json`, latest patch, no prerelease).
+- Libraries target `net10.0;net11.0`. Test projects target both too, so the `net10.0` build is tested,
+  not only compiled. The sample and test helper processes target `net11.0`.
+- `LangVersion` 15 for every target. C# 15 features that need .NET 11 runtime or library types are used
+  only where they also compile for `net10.0`, or not at all; a feature never forks behaviour by target.
+- Native AOT analysis covers both targets; the AOT-published sample uses `net11.0`.
+- Lock files are regenerated once for the new targets. No package dependency changes as part of this.
