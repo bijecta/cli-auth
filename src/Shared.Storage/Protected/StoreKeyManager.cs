@@ -86,6 +86,24 @@ internal sealed class StoreKeyManager(SessionRecordFiles files, FileSessionLockP
         }
     }
 
+    /// <summary>
+    /// Removes the key named by <c>store.json</c> from the keyring and forgets the cached key, under the store-wide
+    /// lease. <c>store.json</c> stays, so records read as StorageCorrupt and the next write creates a new key.
+    /// </summary>
+    /// <remarks>Not best effort: a keyring failure is StorageUnavailable. No <c>store.json</c> is success.</remarks>
+    internal async ValueTask DeleteKeyAsync(CancellationToken ct)
+    {
+        var lease = await locks.AcquireAsync(StoreLease, leaseTimeout, ct).ConfigureAwait(false);
+        await using (lease.ConfigureAwait(false))
+        {
+            _cached = null;
+            if (await ReadKeyIdAsync(ct).ConfigureAwait(false) is Guid keyId)
+            {
+                await CallProtectorAsync(() => protector.DeleteAsync(keyId, ct)).ConfigureAwait(false);
+            }
+        }
+    }
+
     // Found: the key (cached). Found with a malformed key: StorageCorrupt. NotFound: null. Unavailable: StorageUnavailable.
     private async ValueTask<StoreKey?> FindAsync(Guid keyId, CancellationToken ct)
     {

@@ -32,6 +32,9 @@ internal sealed class FakeKeyProtector : IStoreKeyProtector
     /// <summary>Completes once a slow load is pending with its deadline armed.</summary>
     internal Task SlowLoadStarted => _slowLoadStarted.Task;
 
+    /// <summary>Runs inside every load after it is logged, before it looks up the key (to model races).</summary>
+    internal Action<Guid>? OnLoad { get; set; }
+
     internal void FailNextSave() => Volatile.Write(ref _failNextSave, 1);
 
     internal IReadOnlyList<(string Operation, Guid KeyId)> Log { get { lock (_gate) { return [.. _log]; } } }
@@ -48,6 +51,7 @@ internal sealed class FakeKeyProtector : IStoreKeyProtector
         ct.ThrowIfCancellationRequested();
         lock (_gate) { _log.Add(("Load", keyId)); }
         if (SlowLoadClock is { } clock) { await BlockAsync(clock, _slowLoadStarted, ct).ConfigureAwait(false); }
+        OnLoad?.Invoke(keyId);
         lock (_gate)
         {
             if (_unavailable) { return new KeyLookup(KeyLookupStatus.Unavailable, null); }

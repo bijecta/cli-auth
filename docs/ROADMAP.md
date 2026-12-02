@@ -43,7 +43,7 @@ HTTP and DI layer, then the first preview.
   Ubuntu job 922 tests across both targets): .NET SDK 11.0.100, libraries and tests on `net10.0;net11.0`,
   `LangVersion` 15, sample and helper processes on `net11.0`, CI installs the .NET 10 runtime next to the
   pinned SDK. C# 15 findings are in the ADR 0003 amendment.
-- Implemented locally on branch `milestone-3/protected-core` (not yet pushed): milestone 3 Tasks 2-3. Task 2 (shared
+- Implemented locally on branch `milestone-3/protected-core` (not yet pushed): milestone 3 Tasks 2-5. Task 2 (shared
   storage refactor, `a26b3c1`): the plaintext store's file machinery lives in `src/Shared.Storage` (including the new
   `SessionRecordFiles`) and compiles into every storage assembly, with a reusable store conformance suite
   (`tests/Shared.Conformance`) run against `FileTokenStore`. Task 3: `ProtectedRecordCodec` in
@@ -56,7 +56,14 @@ HTTP and DI layer, then the first preview.
   `IStoreKeyProtector` contract, and `StoreKeyManager` (`store.json` key id, key created only under the store-wide lease,
   unavailable never replaces, a malformed key is `StorageCorrupt`); `KeyringCallTests` 5 and `StoreKeyManagerTests` 30
   passed 10 runs in a row; `net11.0` solution 522 passed, 4 skipped; format and per-library AOT builds clean. `net10.0` tests were not run locally.
-- **Next action:** Task 5 (ProtectedFileStore), then PR B.
+- Task 5 implemented locally: `ProtectedFileStore` in `src/Shared.Storage/Protected` (records `<session key>.session`,
+  encrypted under the store key; missing records make no keyring call; no key or failed authentication is
+  `StorageCorrupt`; one retry when `store.json` names a new key mid-read; logout never removes the key; 30 s store-wide
+  lease; session JSON capped so the record fits 1 MiB). The conformance suite runs against it with the fake protector
+  and now also checks expiry, scopes, issuer, and client id. `ProtectedFileStoreTests` 19 and
+  `ProtectedStoreConformanceTests` 9 passed 10 runs in a row; `net11.0` solution 550 passed, 4 skipped; format and per-library AOT builds clean.
+  `net10.0` tests were not run locally.
+- **Next action:** open PR B (Tasks 2–5) after merging main into `milestone-3/protected-core`; then Task 6.
 
 ## Rules for every milestone
 

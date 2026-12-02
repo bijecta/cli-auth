@@ -3,10 +3,12 @@ using Bijecta.CliAuth.Core;
 
 namespace Bijecta.CliAuth.Storage.Internal;
 
-// Intentional credential serialization lives only in the file package. Core's JsonIgnore safeguards remain intact.
+// Intentional credential serialization lives only in the storage packages (shared source compiled into each), never
+// in Core. Core's JsonIgnore safeguards remain intact.
 internal static class SessionFileSerializer
 {
-    internal const int MaxDocumentBytes = 1024 * 1024;
+    // A plaintext record is exactly one document, so the document bound is the record file bound.
+    internal const int MaxDocumentBytes = SessionRecordFiles.MaxRecordBytes;
     private static readonly HashSet<string> CommonFields = new(StringComparer.Ordinal)
     {
         "schemaVersion", "sessionKey", "generation", "epoch", "state"
@@ -20,7 +22,9 @@ internal static class SessionFileSerializer
         "value", "expiresAtUtc", "grantedScopes", "tokenType", "obtainedAtUtc"
     };
 
-    internal static byte[] Serialize(SessionKey key, StoredSession session)
+    /// <summary>Serializes the session; a document over <paramref name="maxBytes"/> is InvalidRequest.</summary>
+    /// <remarks>Protected stores pass a smaller bound so the encrypted record still fits the record file bound.</remarks>
+    internal static byte[] Serialize(SessionKey key, StoredSession session, int maxBytes = MaxDocumentBytes)
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(session);
@@ -52,7 +56,7 @@ internal static class SessionFileSerializer
             }
             writer.WriteEndObject();
         }
-        if (stream.Length > MaxDocumentBytes) { throw new CliAuthException(AuthErrorCode.InvalidRequest); }
+        if (stream.Length > Math.Min(maxBytes, MaxDocumentBytes)) { throw new CliAuthException(AuthErrorCode.InvalidRequest); }
         return stream.ToArray();
     }
 

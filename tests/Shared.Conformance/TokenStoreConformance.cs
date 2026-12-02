@@ -20,7 +20,7 @@ public abstract class TokenStoreConformance
 
     private static StoredSession Session(long generation = 1, string access = "synthetic-access") =>
         new(generation, Guid.NewGuid(), SessionLifecycleState.Active,
-            new AccessToken(access, DateTimeOffset.UtcNow.AddMinutes(10), ["openid"]),
+            new AccessToken(access, DateTimeOffset.UtcNow.AddMinutes(10), ["openid", "offline_access"]),
             "synthetic-refresh", new Uri("https://issuer.example.test/realm"), "cli", "synthetic-subject");
 
     [Fact]
@@ -55,7 +55,11 @@ public abstract class TokenStoreConformance
         Assert.Equal(session.Epoch, result.Epoch);
         Assert.Equal(session.State, result.State);
         Assert.Equal(session.AccessToken!.Value, result.AccessToken!.Value);
+        Assert.Equal(session.AccessToken.ExpiresAtUtc, result.AccessToken.ExpiresAtUtc);
+        Assert.Equal(session.AccessToken.GrantedScopes, result.AccessToken.GrantedScopes);
         Assert.Equal(session.RefreshToken, result.RefreshToken);
+        Assert.Equal(session.Issuer!.OriginalString, result.Issuer!.OriginalString);
+        Assert.Equal(session.ClientId, result.ClientId);
         Assert.Equal(session.Subject, result.Subject);
     }
 

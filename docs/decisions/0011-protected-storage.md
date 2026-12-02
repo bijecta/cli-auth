@@ -99,6 +99,9 @@ The plaintext store's file names, format, and behaviour do not change; its exist
   `StorageCorrupt`; that never replaces the key. Existing behaviour then applies: status and token
   acquisition report `StorageCorrupt`, explicit login replaces the record under the current key, and
   logout removes it. Nothing is lost that a login does not restore.
+- A keyring entry that is present but malformed (not a 32-byte key) is reported as `StorageCorrupt` and is
+  never replaced, so it blocks writes, including login; recovery is manual (remove the store directory and its
+  keyring entry). A later reset method may automate this.
 - When a key is replaced and the old key id is known, the old keyring entry is deleted (best effort), so
   replacements leave no orphans. Logout removes records, never the key. No scheduled key rotation in this
   milestone; a later method may delete a store's key and records together.
