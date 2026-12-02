@@ -29,17 +29,19 @@ HTTP and DI layer, then the first preview.
   and 42306759178). The providers workflow runs nightly and on push to main, requiring
   `Auth0,Entra`. Okta is paused and no longer blocks later milestones. Google and GitHub
   are dropped ([ADR 0010](decisions/0010-provider-compatibility.md) section 5).
-- Active: re-plan on branch `roadmap/keyring-first`. Roadmap reordered, Google and
-  GitHub removed from the compatibility tables, ADR 0010 section 5 added. The unpushed
-  Google branch `milestone-2/phase-5-google` (Core commits `233066b` installed-app secret
-  and `5d73544` `verification_url` fallback) is abandoned, not merged; its uncommitted
-  test code and guide are in a local stash. CI trimmed on the same branch: the
-  fixture helper build, format check, and AOT analysis run on Linux only; tests and the
-  native AOT publish and smoke still run on Ubuntu, Windows, and macOS under the same
-  required job names.
-- **Next action:** merge the re-plan PR, then start milestone 3: draft the protected
-  storage ADR (see milestone 3, "Decide first") and discuss it with the maintainer
-  before any code.
+- Done: re-plan (PR #14, branch `roadmap/keyring-first`): roadmap reordered, Google and
+  GitHub removed from the compatibility tables, ADR 0010 section 5, and OS-independent CI
+  steps on Linux only. The unpushed Google branch `milestone-2/phase-5-google` is
+  abandoned, not merged; its uncommitted test code and guide are in a local stash.
+- Active: milestone 3 (protected storage). The maintainer chose encrypted session files
+  with one OS-protected key per store directory, creator-only Keychain access, and
+  libraries targeting `net10.0;net11.0` with C# 15. Accepted on 2026-12-02:
+  [ADR 0011](decisions/0011-protected-storage.md) and the toolchain amendment to
+  [ADR 0003](decisions/0003-protocol-dependency-selection.md). The task-by-task
+  implementation plan is internal: it lives in the parent workspace, outside Git.
+- **Next action:** the maintainer installs the .NET 11 SDK locally; then the toolchain
+  step (SDK 11, both target frameworks, C# 15, both runtimes in CI) on a branch cut from
+  `main` once PR #14 and this design branch are merged.
 
 ## Rules for every milestone
 
@@ -196,15 +198,16 @@ Keep tokens in the OS keyring by default, as `gh` and `az` do. Plaintext files s
 explicit, clearly labeled opt-in. A team's security review is unlikely to accept a CLI
 that writes refresh tokens to plaintext files, so this comes before the first preview.
 
-Decide first, in a new ADR:
-- Native services: macOS Keychain, Windows Credential Manager (with DPAPI), and Linux
-  Secret Service.
-- Headless Linux. SSH sessions and containers often have no Secret Service, which ops
-  users hit at once. Decide what happens there: an actionable error that names the
-  explicit plaintext option, never a silent fallback.
-- Record size limits (Windows credentials are small), key naming, and what logout
-  removes.
-- How cross-process leases work with a keyring backend (Shared.Storage).
+Decided in [ADR 0011](decisions/0011-protected-storage.md): encrypted session
+files reusing the file store, with one random key per store directory in the macOS
+Keychain, protected by DPAPI on Windows, or in the Linux Secret Service. It also settles:
+- Headless Linux (SSH sessions, containers without a Secret Service): an availability
+  probe and `StorageUnavailable`, so the host can name the explicit plaintext option;
+  never a silent fallback.
+- Size limits avoided (only a 32-byte key leaves the file), key naming by random key id,
+  key loss (records read as corrupt; logging in again recovers), and what logout removes.
+- Leases: the file store's leases and atomic writes move to `Shared.Storage` and are reused.
+- Toolchain first: .NET 11 SDK, libraries on `net10.0;net11.0`, C# 15 (ADR 0003 amendment).
 
 - Implement the platform storage packages behind the existing `ITokenStore` contract.
 - Test against the real keyring on each OS in hosted CI.
