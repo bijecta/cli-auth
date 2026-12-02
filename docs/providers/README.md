@@ -2,7 +2,9 @@
 
 Which OAuth 2.0/OIDC providers Bijecta.CliAuth has been tested against, and how. The rules for what counts as
 tested are in [ADR 0010](../decisions/0010-provider-compatibility.md). Each provider has a configuration guide;
-new guides start from the [template](_template.md).
+new guides start from the [template](_template.md). Plain OAuth providers without OIDC (such as GitHub) and
+providers whose native clients need a client secret (such as Google) are out of scope ([ADR 0010](../decisions/0010-provider-compatibility.md)
+section 5).
 
 ## Compatibility
 
@@ -13,8 +15,6 @@ new guides start from the [template](_template.md).
 | Okta | not tested | not tested | not tested | not tested | not tested | not tested | — |
 | Auth0 | ✅ | ✅ | ✅ | Strict ✅ | Yes | not tested | [Auth0](auth0.md) |
 | Microsoft Entra ID | ✅ | ✅ | ✅ | Rotates ✅ | No | not tested | [Entra ID](entra.md) |
-| Google | not tested | not tested | not tested | not tested | not tested | not tested | — |
-| GitHub | not tested | not tested | not tested | not tested | not tested | not tested | — |
 
 ### Legend
 
@@ -28,8 +28,8 @@ new guides start from the [template](_template.md).
   is rejected). Not rotating is not a failure. The ✅ means the library handled that behaviour.
 - **Revocation advertised** records whether discovery lists a `revocation_endpoint`. The library does not call it
   yet (remote revocation is deferred).
-- **MFA request** is whether the provider honours `acr_values`, `max_age`, and `prompt=login` (milestone 2,
-  phase 7).
+- **MFA request** is whether the provider honours `acr_values`, `max_age`, and `prompt=login` (roadmap
+  milestone 5).
 
 ## Tested against
 

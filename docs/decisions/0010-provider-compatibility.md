@@ -1,15 +1,16 @@
 # 0010: Provider compatibility
 
-Status: Accepted (sections 1–2)
+Status: Accepted (sections 1–5)
 
-Date: 2026-11-01 (roadmap milestone 2, phase 0); section 2: 2026-11-02 (phase 1)
+Date: 2026-11-01 (roadmap milestone 2, phase 0); section 2: 2026-11-02 (phase 1); section 5: 2026-12-02 (re-plan)
 
 ## Context
 
 Milestone 2 has to show that the library works with real OAuth/OIDC providers, not only Keycloak: Duende
 IdentityServer, Okta, Auth0, Microsoft Entra ID, and Google, with GitHub documented as unsupported. Each provider
 has its own quirks, and several need decisions: Auth0's audience, Entra's multi-tenant issuer, Google's
-installed-app client secret, and MFA requests.
+installed-app client secret, and MFA requests. Section 5 later narrowed this list: Google and GitHub are out of
+scope, and MFA requests moved to the integration-layer milestone.
 
 ADR 0001 keeps protocol handling internal and says configuration must not bypass validation. Quirks are therefore
 solved with typed, provider-neutral options or documented configuration, never with provider-specific branches in
@@ -192,7 +193,20 @@ No Core change for the rest:
   heading. The device confirmation page changed to "Approve sign-in on another device" (`#idBtn_Approve`), and the
   automation handles both versions.
 
-## Later sections
+## 5. Scope change: Google and GitHub dropped, MFA moved (2026-12-02)
 
-Each later provider phase adds its decisions here: the policy on installed-app client secrets (Google), and the MFA
-request options and claim validation (phase 7).
+The library is for teams building their own CLI tools against the OIDC provider they already run. The maintainer
+re-planned the roadmap so that OS keyring storage comes before the HTTP layer and the first preview, and narrowed
+the provider list:
+
+- **Google is out of scope.** Its "Desktop app" and "limited input" clients need a `client_secret` at the token
+  endpoint, even with PKCE, and its device response uses the legacy `verification_url` field. Supporting it would
+  mean an opt-in installed-app secret in `OidcProfile` and a fallback field in Core. Both were implemented on an
+  unpushed branch and are not merged: Core stays a native public client that sends no client secret, as the
+  project context requires, and gains no field only one provider needs. Google may also block automated sign-in,
+  so it could not meet section 1's hosted-run rule.
+- **GitHub is out of scope.** It is plain OAuth 2.0 without OIDC discovery or ID tokens, which Core requires.
+  No guide is written.
+- **MFA requests move** to the integration-layer milestone (roadmap milestone 5), next to step-up challenges, which
+  they answer. Their decisions are still recorded here when that work starts.
+- **Okta stays in scope**, paused until an account is available, and no longer blocks later milestones.
