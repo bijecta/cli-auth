@@ -10,6 +10,7 @@ internal sealed class FakeKeyProtector : IStoreKeyProtector
     private readonly Dictionary<Guid, byte[]> _keys = [];
     private readonly List<(string Operation, Guid KeyId)> _log = [];
     private readonly TaskCompletionSource _slowSaveStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _slowLoadStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private volatile bool _unavailable;
     private int _failNextSave;
 
@@ -25,6 +26,12 @@ internal sealed class FakeKeyProtector : IStoreKeyProtector
     /// <summary>Completes once a slow save is pending with its deadline armed.</summary>
     internal Task SlowSaveStarted => _slowSaveStarted.Task;
 
+    /// <summary>As <see cref="SlowSaveClock"/>, for loads.</summary>
+    internal TimeProvider? SlowLoadClock { get; init; }
+
+    /// <summary>Completes once a slow load is pending with its deadline armed.</summary>
+    internal Task SlowLoadStarted => _slowLoadStarted.Task;
+
     internal void FailNextSave() => Volatile.Write(ref _failNextSave, 1);
 
     internal IReadOnlyList<(string Operation, Guid KeyId)> Log { get { lock (_gate) { return [.. _log]; } } }
@@ -33,16 +40,20 @@ internal sealed class FakeKeyProtector : IStoreKeyProtector
 
     internal void Remove(Guid keyId) { lock (_gate) { _keys.Remove(keyId); } }
 
-    public ValueTask<KeyLookup> LoadAsync(Guid keyId, CancellationToken ct)
+    // Stores bytes as-is, including a malformed key, to model a damaged keyring entry.
+    internal void Put(Guid keyId, byte[] key) { lock (_gate) { _keys[keyId] = [.. key]; } }
+
+    public async ValueTask<KeyLookup> LoadAsync(Guid keyId, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        lock (_gate) { _log.Add(("Load", keyId)); }
+        if (SlowLoadClock is { } clock) { await BlockAsync(clock, _slowLoadStarted, ct).ConfigureAwait(false); }
         lock (_gate)
         {
-            _log.Add(("Load", keyId));
-            if (_unavailable) { return ValueTask.FromResult(new KeyLookup(KeyLookupStatus.Unavailable, null)); }
-            return ValueTask.FromResult(_keys.TryGetValue(keyId, out var key)
+            if (_unavailable) { return new KeyLookup(KeyLookupStatus.Unavailable, null); }
+            return _keys.TryGetValue(keyId, out var key)
                 ? new KeyLookup(KeyLookupStatus.Found, [.. key])
-                : new KeyLookup(KeyLookupStatus.NotFound, null));
+                : new KeyLookup(KeyLookupStatus.NotFound, null);
         }
     }
 
@@ -54,18 +65,7 @@ internal sealed class FakeKeyProtector : IStoreKeyProtector
         {
             throw new CliAuthException(AuthErrorCode.StorageUnavailable);
         }
-        if (SlowSaveClock is { } clock)
-        {
-            // RunAsync arms its deadline before returning, so a test may advance the clock once this signals.
-            var pending = KeyringCall.RunAsync(token =>
-            {
-                token.WaitHandle.WaitOne(TimeSpan.FromSeconds(30));
-                token.ThrowIfCancellationRequested();
-                return 0;
-            }, KeyringCall.DefaultDeadline, clock, ct);
-            _slowSaveStarted.TrySetResult();
-            await pending.ConfigureAwait(false);
-        }
+        if (SlowSaveClock is { } clock) { await BlockAsync(clock, _slowSaveStarted, ct).ConfigureAwait(false); }
         lock (_gate) { _keys[keyId] = [.. key]; }
     }
 
@@ -79,5 +79,19 @@ internal sealed class FakeKeyProtector : IStoreKeyProtector
             _keys.Remove(keyId);
         }
         return ValueTask.CompletedTask;
+    }
+
+    // A call stuck in the keyring until KeyringCall's deadline on this clock, or the caller, cancels it.
+    private static async Task BlockAsync(TimeProvider clock, TaskCompletionSource started, CancellationToken ct)
+    {
+        // RunAsync arms its deadline before returning, so a test may advance the clock once this signals.
+        var pending = KeyringCall.RunAsync(token =>
+        {
+            token.WaitHandle.WaitOne(TimeSpan.FromSeconds(30));
+            token.ThrowIfCancellationRequested();
+            return 0;
+        }, KeyringCall.DefaultDeadline, clock, ct);
+        started.TrySetResult();
+        await pending.ConfigureAwait(false);
     }
 }

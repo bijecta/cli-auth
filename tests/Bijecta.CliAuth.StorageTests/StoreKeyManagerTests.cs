@@ -257,16 +257,64 @@ public sealed class StoreKeyManagerTests
     }
 
     [Fact]
-    public async Task CancelledWriteReleasesTheStoreLease()
+    public async Task CallerCancellationDuringSaveReleasesTheStoreLease()
+    {
+        using var directory = new TestDirectory();
+        var fake = new FakeKeyProtector { SlowSaveClock = new FakeTimeProvider() };
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var writing = NewManager(directory.Path, fake).GetOrCreateForWriteAsync(cancel.Token).AsTask();
+        await fake.SlowSaveStarted.WaitAsync(Wait, Ct);
+
+        var busy = await Assert.ThrowsAsync<CliAuthException>(() =>
+            NewLocks(directory.Path).AcquireAsync(StoreLease, TimeSpan.FromMilliseconds(50), Ct).AsTask());
+        Assert.Equal(AuthErrorCode.SessionBusy, busy.ErrorCode);
+
+        await cancel.CancelAsync();
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => writing.WaitAsync(Wait, Ct));
+        Assert.IsNotType<CliAuthException>(error);
+        await using var lease = await NewLocks(directory.Path).AcquireAsync(StoreLease, TimeSpan.FromMilliseconds(500), Ct);
+        Assert.Empty(fake.Keys);
+    }
+
+    [Fact]
+    public async Task CallerCancellationDuringLoadRaisesOperationCanceled()
+    {
+        using var directory = new TestDirectory();
+        var fake = new FakeKeyProtector { SlowLoadClock = new FakeTimeProvider() };
+        // The first write finds no store.json, so it creates the key without a load.
+        await NewManager(directory.Path, fake).GetOrCreateForWriteAsync(Ct);
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var reading = NewManager(directory.Path, fake).GetForReadAsync(cancel.Token).AsTask();
+        await fake.SlowLoadStarted.WaitAsync(Wait, Ct);
+
+        await cancel.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reading.WaitAsync(Wait, Ct));
+        Assert.Single(fake.Keys);
+    }
+
+    [Fact]
+    public async Task WrongSizeKeyIsCorruptAndNeverReplaced()
     {
         using var directory = new TestDirectory();
         var fake = new FakeKeyProtector();
-        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        await cancel.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            NewManager(directory.Path, fake).GetOrCreateForWriteAsync(cancel.Token).AsTask());
-        await using var lease = await NewLocks(directory.Path).AcquireAsync(StoreLease, TimeSpan.FromMilliseconds(500), Ct);
-        Assert.Empty(fake.Keys);
+        var original = await NewManager(directory.Path, fake).GetOrCreateForWriteAsync(Ct);
+        fake.Put(original.KeyId, new byte[16]);
+        var before = await File.ReadAllBytesAsync(directory.StoreFile, Ct);
+
+        var manager = NewManager(directory.Path, fake);
+        AssertCorrupt(await Assert.ThrowsAsync<CliAuthException>(() => manager.GetForReadAsync(Ct).AsTask()));
+        AssertCorrupt(await Assert.ThrowsAsync<CliAuthException>(() => manager.GetOrCreateForWriteAsync(Ct).AsTask()));
+
+        Assert.Equal(before, await File.ReadAllBytesAsync(directory.StoreFile, Ct));
+        Assert.Single(fake.Log, entry => entry.Operation == "Save");
+        Assert.DoesNotContain(fake.Log, entry => entry.Operation == "Delete");
+        Assert.Equal(16, Assert.Single(fake.Keys).Value.Length);
+
+        static void AssertCorrupt(CliAuthException error)
+        {
+            Assert.Equal(AuthErrorCode.StorageCorrupt, error.ErrorCode);
+            Assert.Null(error.InnerException);
+        }
     }
 
     private static void AssertStorageUnavailable(CliAuthException error)

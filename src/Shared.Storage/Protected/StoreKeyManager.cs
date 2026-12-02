@@ -71,6 +71,8 @@ internal sealed class StoreKeyManager(SessionRecordFiles files, FileSessionLockP
             var created = new StoreKey(Guid.NewGuid(), RandomNumberGenerator.GetBytes(ProtectedRecordCodec.KeySize));
             await files.WriteAsync(StoreFileName, Serialize(created.KeyId), ct).ConfigureAwait(false);
             // A failed save leaves store.json naming a key that is not found, so the next write replaces it.
+            // A save abandoned at its deadline may still complete later, leaving a rare orphaned keyring entry;
+            // deletion of old entries is best effort.
             await CallProtectorAsync(() => protector.SaveAsync(created.KeyId, created.Key, ct)).ConfigureAwait(false);
             _cached = created;
 
@@ -84,7 +86,7 @@ internal sealed class StoreKeyManager(SessionRecordFiles files, FileSessionLockP
         }
     }
 
-    // Found: the key (cached). NotFound: null. Unavailable: StorageUnavailable.
+    // Found: the key (cached). Found with a malformed key: StorageCorrupt. NotFound: null. Unavailable: StorageUnavailable.
     private async ValueTask<StoreKey?> FindAsync(Guid keyId, CancellationToken ct)
     {
         if (_cached is { } cached && cached.KeyId == keyId) { return cached; }
@@ -95,10 +97,13 @@ internal sealed class StoreKeyManager(SessionRecordFiles files, FileSessionLockP
                 var found = new StoreKey(keyId, key);
                 _cached = found;
                 return found;
+            case KeyLookupStatus.Found:
+                // Present but bad: corrupt, never treated as missing, so the key is never replaced.
+                throw new CliAuthException(AuthErrorCode.StorageCorrupt);
             case KeyLookupStatus.NotFound:
                 return null;
             default:
-                // Unavailable, or a protector fault: never treated as missing, so the key is never replaced.
+                // Unavailable: never treated as missing, so the key is never replaced.
                 throw new CliAuthException(AuthErrorCode.StorageUnavailable);
         }
     }

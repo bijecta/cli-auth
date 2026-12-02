@@ -22,6 +22,13 @@ internal readonly record struct KeyLookup(KeyLookupStatus Status, byte[]? Key);
 /// </summary>
 internal interface IStoreKeyProtector
 {
+    /// <summary>Looks up the key without ever creating one.</summary>
+    /// <remarks>
+    /// Return Found with the stored bytes as they are, even when they are not
+    /// <see cref="ProtectedRecordCodec.KeySize"/> bytes: the caller reports such a key as StorageCorrupt and never
+    /// replaces it. Return NotFound only when the OS definitively reports no entry; every other failure is
+    /// Unavailable (or <c>CliAuthException(StorageUnavailable)</c>).
+    /// </remarks>
     ValueTask<KeyLookup> LoadAsync(Guid keyId, CancellationToken ct);
 
     /// <summary>Stores the key; failure is <c>CliAuthException(StorageUnavailable)</c>.</summary>

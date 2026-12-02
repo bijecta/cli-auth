@@ -54,8 +54,8 @@ HTTP and DI layer, then the first preview.
   builds with `IsAotCompatible` without warnings. `net10.0` tests were not run locally. PR A is merged (`deb747d`).
 - Task 4 implemented locally: `KeyringCall` (10 s / 60 s deadlines on a `TimeProvider`, abandoned calls observed), the
   `IStoreKeyProtector` contract, and `StoreKeyManager` (`store.json` key id, key created only under the store-wide lease,
-  unavailable never replaces); `KeyringCallTests` 5 and `StoreKeyManagerTests` 28 passed 10 runs in a row; `net11.0`
-  solution 520 passed, 4 skipped; format and per-library AOT builds clean. `net10.0` tests were not run locally.
+  unavailable never replaces, a malformed key is `StorageCorrupt`); `KeyringCallTests` 5 and `StoreKeyManagerTests` 30
+  passed 10 runs in a row; `net11.0` solution 522 passed, 4 skipped; format and per-library AOT builds clean. `net10.0` tests were not run locally.
 - **Next action:** Task 5 (ProtectedFileStore), then PR B.
 
 ## Rules for every milestone

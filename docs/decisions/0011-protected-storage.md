@@ -102,6 +102,8 @@ The plaintext store's file names, format, and behaviour do not change; its exist
 - When a key is replaced and the old key id is known, the old keyring entry is deleted (best effort), so
   replacements leave no orphans. Logout removes records, never the key. No scheduled key rotation in this
   milestone; a later method may delete a store's key and records together.
+- A keyring save abandoned at its deadline may still complete later, so a rare orphaned keyring entry is
+  possible; deletion of old entries is best effort.
 
 ### Platform key storage
 
