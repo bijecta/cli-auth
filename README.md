@@ -1,14 +1,15 @@
 # Bijecta.CliAuth
 
-Reusable .NET packages for developers adding browser PKCE and device login to their
-own CLI applications using an OIDC provider such as Keycloak or Okta.
+Open-source .NET packages for teams building CLI tools that sign users in through
+their own OIDC provider, in the spirit of `gh auth login` and `az login`: browser or
+device login, silent refresh, status, and logout.
 
-**Status: early development. Browser PKCE and device login, lazy discovery,
-ID-token validation, session coordination, memory storage, and explicitly selected
-plaintext file storage, and silent refresh are implemented. Deterministic protocol
-tests and Keycloak integration coverage exercise both flows and refresh. HTTP and DI
-integration, other providers, packaging, and protected storage remain unfinished; see the
-[roadmap](docs/ROADMAP.md).**
+**Status: early development. Implemented: browser PKCE and device login, lazy
+discovery, ID-token validation, silent refresh, session coordination across threads
+and processes, memory storage, and explicitly selected plaintext file storage.
+Deterministic protocol tests and hosted runs against Keycloak, Duende IdentityServer,
+Auth0, and Microsoft Entra ID cover both flows and refresh. Not yet done: OS keyring
+storage, HTTP and DI integration, and packaging; see the [roadmap](docs/ROADMAP.md).**
 
 ## Packages
 
@@ -80,21 +81,22 @@ configured profile's status.
 | Duende IdentityServer | ✅ | ✅ | ✅ | [Duende](docs/providers/duende.md) |
 | Auth0 | ✅ | ✅ | ✅ | [Auth0](docs/providers/auth0.md) |
 | Microsoft Entra ID | ✅ | ✅ | ✅ | [Entra ID](docs/providers/entra.md) |
-| Okta, Google | not tested | not tested | not tested | — |
-| GitHub | not tested | not tested | not tested | — |
+| Okta | not tested | not tested | not tested | — |
 
 ✅ means a passing hosted CI run. Details, the legend, and the tested versions are in the
-[compatibility table](docs/providers/README.md).
+[compatibility table](docs/providers/README.md). Plain OAuth providers without OIDC (such
+as GitHub) and providers whose native clients need a client secret (such as Google) are
+out of scope.
 
 ## Roadmap
 
-The [roadmap](docs/ROADMAP.md) lists the ordered milestones: an AOT guard, silent
-refresh, provider compatibility (Okta, Auth0, Entra ID, Google, IdentityServer),
-the HTTP/DI integration layer, a first preview release, and protected storage.
+The [roadmap](docs/ROADMAP.md) lists the ordered milestones. Done: an AOT guard, silent
+refresh, and provider compatibility. Next: OS keyring storage, login ergonomics (device
+login over SSH, a token override for scripts), the HTTP/DI integration layer, and then a
+first preview release.
 
-Both login flows are part of the first usable preview. That preview may use explicitly
-selected plaintext persistence; protected storage is deferred. Workers, client credentials,
-and token exchange are outside scope. Dependency review, final license/author and
+The first preview stores tokens in the OS keyring by default; plaintext files stay an
+explicit opt-in. Workers, client credentials, and token exchange are outside scope. Dependency review, final license/author and
 repository metadata, security reporting setup, native backend tests, and release
 validation remain outstanding. Scaffold packages are not release artifacts.
 

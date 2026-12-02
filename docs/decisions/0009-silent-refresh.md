@@ -170,10 +170,10 @@ coordinates on its own. This can be revisited if a real consumer needs it.
 
 - Reacting to an HTTP 401 with a refresh, and never letting a delayed 401 from an
   old token invalidate a newer one (TOK-03), belong to the HTTP message handler in
-  roadmap milestone 3.
+  the roadmap's integration-layer milestone (milestone 5 since the 2026-12-02 re-plan).
 - Starting an interactive login after `ReauthenticationRequired`, as kubelogin
-  does, is a host or integration-layer choice (milestone 3), not Core's.
-- Step-up and MFA claims during refresh belong to milestone 2.
+  does, is a host or integration-layer choice, not Core's.
+- Step-up and MFA claims during refresh belong to the integration-layer milestone, with the MFA request options.
 
 ## Consequences
 
