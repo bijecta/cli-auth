@@ -33,7 +33,10 @@ HTTP and DI layer, then the first preview.
   GitHub removed from the compatibility tables, ADR 0010 section 5 added. The unpushed
   Google branch `milestone-2/phase-5-google` (Core commits `233066b` installed-app secret
   and `5d73544` `verification_url` fallback) is abandoned, not merged; its uncommitted
-  test code and guide are in a local stash.
+  test code and guide are in a local stash. CI trimmed on the same branch: the
+  fixture helper build, format check, and AOT analysis run on Linux only; tests and the
+  native AOT publish and smoke still run on Ubuntu, Windows, and macOS under the same
+  required job names.
 - **Next action:** merge the re-plan PR, then start milestone 3: draft the protected
   storage ADR (see milestone 3, "Decide first") and discuss it with the maintainer
   before any code.

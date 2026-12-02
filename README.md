@@ -50,9 +50,10 @@ three different versions of the portable Core package. NuGet packing/release che
 will be a separate step. Keycloak/Playwright tests use a separate integration solution
 and Linux CI job; see [integration prerequisites and commands](tests/Bijecta.CliAuth.KeycloakTests/README.md).
 Other providers use the [provider tests](tests/Bijecta.CliAuth.ProviderTests/README.md) and their own workflow.
-The fixture helper is managed .NET code, with Native AOT disabled. On each OS, CI
-builds every library with `-p:IsAotCompatible=true` (trim and AOT warnings are errors),
-publishes the sample with Native AOT, and smoke-tests the binary:
+The fixture helper is managed .NET code, with Native AOT disabled. CI builds every
+library with `-p:IsAotCompatible=true` on Linux (trim and AOT warnings are errors; the
+result does not depend on the OS), and on each OS publishes the sample with Native AOT
+and smoke-tests the binary. The format check also runs on Linux only:
 
 ```sh
 dotnet publish samples/Bijecta.CliAuth.Sample.Cli -c Release -r <rid> -p:PublishAot=true -o artifacts/aot
