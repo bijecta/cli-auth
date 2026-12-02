@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
-namespace Bijecta.CliAuth.Storage.File;
+namespace Bijecta.CliAuth.Storage.Internal;
 
 internal static partial class UnixSessionLock
 {

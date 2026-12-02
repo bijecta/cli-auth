@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Bijecta.CliAuth.Core;
 
-namespace Bijecta.CliAuth.Storage.File;
+namespace Bijecta.CliAuth.Storage.Internal;
 
 // Intentional credential serialization lives only in the file package. Core's JsonIgnore safeguards remain intact.
 internal static class SessionFileSerializer

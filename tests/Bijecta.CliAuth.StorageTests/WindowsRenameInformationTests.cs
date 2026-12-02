@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
 using Bijecta.CliAuth.Storage.File;
+using Bijecta.CliAuth.Storage.Internal;
 
 namespace Bijecta.CliAuth.StorageTests;
 

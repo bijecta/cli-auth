@@ -47,6 +47,12 @@ HTTP and DI layer, then the first preview.
   without warnings, and the osx-arm64 AOT publish of the sample (`-f net11.0`) runs. The `net10.0` test
   runs were not executed locally because the .NET 10 runtime was not installed yet. C# 15 findings are in
   the ADR 0003 amendment.
+- Implemented locally on branch `milestone-3/protected-core` (not yet pushed): milestone 3 Task 2, the shared
+  storage refactor. The plaintext store's file machinery now lives in `src/Shared.Storage` (including the new
+  `SessionRecordFiles`) and compiles into every storage assembly, with a reusable store conformance suite
+  (`tests/Shared.Conformance`) run against `FileTokenStore`. Verified on macOS: zero-warning Release build, locked
+  restores, format checks, `net11.0` tests 466 passed and 4 skipped (Windows-only; was 457 plus the 9 conformance
+  tests), and every library builds with `IsAotCompatible` without warnings. `net10.0` tests were not run locally.
 - **Next action:** the controller pushes PR A (this branch) and records the hosted run (all seven
   checks, including `net10.0` tests); then the next protected-storage task.
 
