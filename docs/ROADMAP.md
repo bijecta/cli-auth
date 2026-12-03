@@ -5,7 +5,7 @@ project is going and what "done" means for each milestone. Detailed checklists f
 an active milestone live in their own plan file (as [storage-plan.md](storage-plan.md)
 did for storage); architecture choices live in [ADRs](decisions/).
 
-Last updated: 2026-12-02.
+Last updated: 2026-12-03.
 
 ## Direction
 
@@ -43,27 +43,19 @@ HTTP and DI layer, then the first preview.
   Ubuntu job 922 tests across both targets): .NET SDK 11.0.100, libraries and tests on `net10.0;net11.0`,
   `LangVersion` 15, sample and helper processes on `net11.0`, CI installs the .NET 10 runtime next to the
   pinned SDK. C# 15 findings are in the ADR 0003 amendment.
-- Implemented locally on branch `milestone-3/protected-core` (not yet pushed): milestone 3 Tasks 2-5. Task 2 (shared
-  storage refactor, `a26b3c1`): the plaintext store's file machinery lives in `src/Shared.Storage` (including the new
-  `SessionRecordFiles`) and compiles into every storage assembly, with a reusable store conformance suite
-  (`tests/Shared.Conformance`) run against `FileTokenStore`. Task 3: `ProtectedRecordCodec` in
-  `src/Shared.Storage/Protected`, the AES-256-GCM record format of ADR 0011 (header `BCAP` + version + nonce,
-  associated data binding version, key id, and session key; every decrypt failure is `StorageCorrupt`), with
-  `ProtectedRecordCodecTests` (AES-GCM support, round trip, header, nonce uniqueness, 8 tamper cases, short records, a known-answer associated-data check). Verified on
-  macOS: zero-warning Release build, locked restores, format checks, `net11.0` tests 487 passed and 4 skipped (Windows-only), and every library
-  builds with `IsAotCompatible` without warnings. `net10.0` tests were not run locally. PR A is merged (`deb747d`).
-- Task 4 implemented locally: `KeyringCall` (10 s / 60 s deadlines on a `TimeProvider`, abandoned calls observed), the
-  `IStoreKeyProtector` contract, and `StoreKeyManager` (`store.json` key id, key created only under the store-wide lease,
-  unavailable never replaces, a malformed key is `StorageCorrupt`); `KeyringCallTests` 5 and `StoreKeyManagerTests` 30
-  passed 10 runs in a row; `net11.0` solution 522 passed, 4 skipped; format and per-library AOT builds clean. `net10.0` tests were not run locally.
-- Task 5 implemented locally: `ProtectedFileStore` in `src/Shared.Storage/Protected` (records `<session key>.session`,
-  encrypted under the store key; missing records make no keyring call; no key or failed authentication is
-  `StorageCorrupt`; one retry when `store.json` names a new key mid-read; logout never removes the key; 30 s store-wide
-  lease; session JSON capped so the record fits 1 MiB). The conformance suite runs against it with the fake protector
-  and now also checks expiry, scopes, issuer, and client id. `ProtectedFileStoreTests` 19 and
-  `ProtectedStoreConformanceTests` 9 passed 10 runs in a row; `net11.0` solution 550 passed, 4 skipped; format and per-library AOT builds clean.
-  `net10.0` tests were not run locally.
-- **Next action:** open PR B (Tasks 2–5) after merging main into `milestone-3/protected-core`; then Task 6.
+- PR B (protected core, Tasks 2–5) on branch `milestone-3/protected-core`, ready to open. Task 2: the plaintext
+  store's file machinery lives in `src/Shared.Storage` (including `SessionRecordFiles`) and compiles into every storage
+  assembly, with a reusable conformance suite (`tests/Shared.Conformance`). Task 3: `ProtectedRecordCodec`, the
+  AES-256-GCM record format of ADR 0011 (no AES-GCM support is `StorageUnavailable`). Task 4: `KeyringCall` (10 s / 60 s
+  deadlines), the `IStoreKeyProtector` contract (callers own key buffers), and `StoreKeyManager` (key created only under
+  the store-wide lease; unavailable never replaces; a malformed key or a `store.json` from an unknown format is
+  `StorageCorrupt` and never replaced). Task 5: `ProtectedFileStore` (`<session key>.session` records, missing records
+  make no keyring call, one retry when `store.json` names a new key mid-read, logout never removes the key, 75 s
+  store-wide lease, session JSON at most 1 MiB − 33 bytes). A whole-branch review's fix wave is applied. Verified on
+  macOS: `net11.0` solution 555 passed, 4 skipped (Windows-only); the five protected-storage test classes (89 tests)
+  passed 10 runs in a row; zero-warning Release build, both format checks, per-library `IsAotCompatible` builds, and
+  locked restore clean. `net10.0`, Windows, and Linux await the PR's hosted run.
+- **Next action:** open PR B (Tasks 2–5) after merging main into `milestone-3/protected-core`; then Task 6 (PR C).
 
 ## Rules for every milestone
 

@@ -9,6 +9,7 @@ internal sealed class FakeKeyProtector : IStoreKeyProtector
     private readonly Lock _gate = new();
     private readonly Dictionary<Guid, byte[]> _keys = [];
     private readonly List<(string Operation, Guid KeyId)> _log = [];
+    private readonly List<byte[]> _returned = [];
     private readonly TaskCompletionSource _slowSaveStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _slowLoadStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private volatile bool _unavailable;
@@ -35,6 +36,21 @@ internal sealed class FakeKeyProtector : IStoreKeyProtector
     /// <summary>Runs inside every load after it is logged, before it looks up the key (to model races).</summary>
     internal Action<Guid>? OnLoad { get; set; }
 
+    /// <summary>
+    /// When true, a save zeroes the caller's array after storing a copy, and loads remember the arrays they return so
+    /// <see cref="ZeroReturnedKeys"/> can zero them later, like a protector that clears native buffers.
+    /// </summary>
+    internal bool ZeroesBuffers { get; init; }
+
+    /// <summary>Zeroes every array a load has returned so far (only with <see cref="ZeroesBuffers"/>).</summary>
+    internal void ZeroReturnedKeys()
+    {
+        lock (_gate)
+        {
+            foreach (var key in _returned) { Array.Clear(key); }
+        }
+    }
+
     internal void FailNextSave() => Volatile.Write(ref _failNextSave, 1);
 
     internal IReadOnlyList<(string Operation, Guid KeyId)> Log { get { lock (_gate) { return [.. _log]; } } }
@@ -55,9 +71,10 @@ internal sealed class FakeKeyProtector : IStoreKeyProtector
         lock (_gate)
         {
             if (_unavailable) { return new KeyLookup(KeyLookupStatus.Unavailable, null); }
-            return _keys.TryGetValue(keyId, out var key)
-                ? new KeyLookup(KeyLookupStatus.Found, [.. key])
-                : new KeyLookup(KeyLookupStatus.NotFound, null);
+            if (!_keys.TryGetValue(keyId, out var key)) { return new KeyLookup(KeyLookupStatus.NotFound, null); }
+            byte[] copy = [.. key];
+            if (ZeroesBuffers) { _returned.Add(copy); }
+            return new KeyLookup(KeyLookupStatus.Found, copy);
         }
     }
 
@@ -71,6 +88,7 @@ internal sealed class FakeKeyProtector : IStoreKeyProtector
         }
         if (SlowSaveClock is { } clock) { await BlockAsync(clock, _slowSaveStarted, ct).ConfigureAwait(false); }
         lock (_gate) { _keys[keyId] = [.. key]; }
+        if (ZeroesBuffers) { Array.Clear(key); }
     }
 
     public ValueTask DeleteAsync(Guid keyId, CancellationToken ct)

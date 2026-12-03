@@ -116,21 +116,19 @@ public sealed class StoreKeyManagerTests
         Assert.DoesNotContain(fake.Log, entry => entry.Operation == "Delete");
     }
 
+    // Garbage: not one JSON object, or a format-1 object without a usable key id. May be replaced by the next write.
     [Theory]
     [InlineData("")]
     [InlineData("{}")]
     [InlineData("[]")]
     [InlineData("{\"format\":1}")]
     [InlineData("{\"keyId\":\"7348885f33f443b0b6364c40eb5dd4a2\"}")]
-    [InlineData("{\"format\":2,\"keyId\":\"7348885f33f443b0b6364c40eb5dd4a2\"}")]
-    [InlineData("{\"format\":1.5,\"keyId\":\"7348885f33f443b0b6364c40eb5dd4a2\"}")]
     [InlineData("{\"format\":\"1\",\"keyId\":\"7348885f33f443b0b6364c40eb5dd4a2\"}")]
     [InlineData("{\"format\":1,\"keyId\":\"7348885f-33f4-43b0-b636-4c40eb5dd4a2\"}")]
     [InlineData("{\"format\":1,\"keyId\":\"not-a-guid\"}")]
     [InlineData("{\"format\":1,\"keyId\":\"00000000000000000000000000000000\"}")]
     [InlineData("{\"format\":1,\"keyId\":7}")]
     [InlineData("{\"format\":1,\"format\":1,\"keyId\":\"7348885f33f443b0b6364c40eb5dd4a2\"}")]
-    [InlineData("{\"format\":1,\"keyId\":\"7348885f33f443b0b6364c40eb5dd4a2\",\"extra\":0}")]
     [InlineData("{\"format\":1,\"keyId\":\"7348885f33f443b0b6364c40eb5dd4a2\"}{}")]
     [InlineData("{\"format\":1,\"keyId\":\"7348885f33f443b0b6364c40eb5dd4a2\"")]
     public async Task UnreadableStoreFileReadsAsNoKeyId(string content)
@@ -138,6 +136,56 @@ public sealed class StoreKeyManagerTests
         using var directory = new TestDirectory();
         await PrivateTestFiles.WriteAsync(directory.StoreFile, content, Ct);
         Assert.Null(await NewManager(directory.Path, new FakeKeyProtector()).ReadKeyIdAsync(Ct));
+    }
+
+    // Well-formed objects from an unknown (newer) format: a numeric format other than 1, or properties beyond format
+    // and keyId. Corrupt, never replaced, whatever else they contain.
+    [Theory]
+    [InlineData("{\"format\":2,\"keyId\":\"7348885f33f443b0b6364c40eb5dd4a2\"}")]
+    [InlineData("{\"format\":1.5,\"keyId\":\"7348885f33f443b0b6364c40eb5dd4a2\"}")]
+    [InlineData("{\"format\":1,\"keyId\":\"7348885f33f443b0b6364c40eb5dd4a2\",\"extra\":0}")]
+    [InlineData("{\"format\":2}")]
+    [InlineData("{\"format\":2,\"keys\":[{\"id\":\"7348885f33f443b0b6364c40eb5dd4a2\"}]}")]
+    [InlineData("{\"keyId\":\"7348885f33f443b0b6364c40eb5dd4a2\",\"extra\":{\"a\":[1,{\"b\":2}]}}")]
+    public async Task UnknownStoreFormatReadsAsCorrupt(string content)
+    {
+        using var directory = new TestDirectory();
+        await PrivateTestFiles.WriteAsync(directory.StoreFile, content, Ct);
+        var error = await Assert.ThrowsAsync<CliAuthException>(() =>
+            NewManager(directory.Path, new FakeKeyProtector()).ReadKeyIdAsync(Ct).AsTask());
+        Assert.Equal(AuthErrorCode.StorageCorrupt, error.ErrorCode);
+        Assert.Null(error.InnerException);
+    }
+
+    [Fact]
+    public async Task UnknownStoreFormatIsCorruptAndNeverReplaced()
+    {
+        using var directory = new TestDirectory();
+        var fake = new FakeKeyProtector();
+        await PrivateTestFiles.WriteAsync(directory.StoreFile,
+            "{\"format\":2,\"keyId\":\"7348885f33f443b0b6364c40eb5dd4a2\"}", Ct);
+        fake.Put(Guid.Parse("7348885f33f443b0b6364c40eb5dd4a2"), new byte[ProtectedRecordCodec.KeySize]);
+        var before = await File.ReadAllBytesAsync(directory.StoreFile, Ct);
+        var manager = NewManager(directory.Path, fake);
+
+        AssertCorrupt(await Assert.ThrowsAsync<CliAuthException>(() => manager.GetForReadAsync(Ct).AsTask()));
+        AssertCorrupt(await Assert.ThrowsAsync<CliAuthException>(() => manager.GetOrCreateForWriteAsync(Ct).AsTask()));
+        AssertCorrupt(await Assert.ThrowsAsync<CliAuthException>(() => manager.DeleteKeyAsync(Ct).AsTask()));
+        var session = new StoredSession(1, Guid.NewGuid(), SessionLifecycleState.Active,
+            new AccessToken("synthetic-access", DateTimeOffset.UtcNow.AddHours(1), ["openid"]), null,
+            new Uri("https://issuer.example.test"), "cli", "synthetic-subject");
+        AssertCorrupt(await Assert.ThrowsAsync<CliAuthException>(async () =>
+            await new ProtectedFileStore(directory.Path, fake).WriteAsync(new SessionKey(new string('a', 64)), session, Ct)));
+
+        Assert.Equal(before, await File.ReadAllBytesAsync(directory.StoreFile, Ct));
+        Assert.DoesNotContain(fake.Log, entry => entry.Operation is "Save" or "Delete");
+        Assert.Single(fake.Keys);
+
+        static void AssertCorrupt(CliAuthException error)
+        {
+            Assert.Equal(AuthErrorCode.StorageCorrupt, error.ErrorCode);
+            Assert.Null(error.InnerException);
+        }
     }
 
     [Fact]

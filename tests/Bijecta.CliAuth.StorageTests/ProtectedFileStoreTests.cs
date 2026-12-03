@@ -286,7 +286,29 @@ public sealed class ProtectedFileStoreTests
 
         // A record file over the bound is corrupt, without reading it into memory or asking for the key.
         await PrivateTestFiles.WriteAsync(location.RecordPath(Key), new string('x', SessionRecordFiles.MaxRecordBytes + 1), Ct);
-        await AssertErrorAsync(AuthErrorCode.StorageCorrupt, store, Key);
+        var loads = keyring.Log.Count(entry => entry.Operation == "Load");
+        await AssertErrorAsync(AuthErrorCode.StorageCorrupt, new ProtectedFileStore(location.Path, keyring), Key);
+        Assert.Equal(loads, keyring.Log.Count(entry => entry.Operation == "Load"));
+    }
+
+    [Fact]
+    public async Task ProtectorThatZeroesItsInputDoesNotCorruptTheCachedKey()
+    {
+        using var location = new TestDirectory();
+        var keyring = new FakeKeyProtector { ZeroesBuffers = true };
+        var session = Session(1, "zeroing-access");
+        await new ProtectedFileStore(location.Path, keyring).WriteAsync(Key, session, Ct);
+
+        var reader = new ProtectedFileStore(location.Path, keyring);
+        var first = await reader.ReadAsync(Key, Ct);
+        Assert.NotNull(first);
+        Assert.Equal("zeroing-access", first.AccessToken!.Value);
+
+        // The protector clears the array it returned; the reader's cached key must be its own copy.
+        keyring.ZeroReturnedKeys();
+        var again = await reader.ReadAsync(Key, Ct);
+        Assert.NotNull(again);
+        Assert.Equal(session.Epoch, again.Epoch);
     }
 
     [Fact]

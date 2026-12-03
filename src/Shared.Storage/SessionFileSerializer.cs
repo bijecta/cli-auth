@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using Bijecta.CliAuth.Core;
 
@@ -56,8 +57,16 @@ internal static class SessionFileSerializer
             }
             writer.WriteEndObject();
         }
-        if (stream.Length > Math.Min(maxBytes, MaxDocumentBytes)) { throw new CliAuthException(AuthErrorCode.InvalidRequest); }
-        return stream.ToArray();
+        try
+        {
+            if (stream.Length > Math.Min(maxBytes, MaxDocumentBytes)) { throw new CliAuthException(AuthErrorCode.InvalidRequest); }
+            return stream.ToArray();
+        }
+        finally
+        {
+            // Token bytes must not linger in the discarded buffer.
+            CryptographicOperations.ZeroMemory(stream.GetBuffer());
+        }
     }
 
     internal static StoredSession Deserialize(SessionKey expectedKey, ReadOnlyMemory<byte> bytes)

@@ -9,7 +9,8 @@ namespace Bijecta.CliAuth.Storage.Internal;
 /// Decides when a store's key is created or replaced (ADR 0011, "Key lifecycle"). <c>store.json</c> names the key id;
 /// the key lives with the protector. Reads never create anything. A key is created, under the store-wide lease, only
 /// when <c>store.json</c> is missing or unreadable or its key is definitively not found; an unavailable keyring fails
-/// with StorageUnavailable and never replaces the key.
+/// with StorageUnavailable and never replaces the key. A <c>store.json</c> from an unknown (newer) format is
+/// StorageCorrupt on every path and is never replaced.
 /// </summary>
 /// <remarks>
 /// <c>store.json</c> is read on every call; the protector is called only when its key id differs from the cached one,
@@ -26,7 +27,10 @@ internal sealed class StoreKeyManager(SessionRecordFiles files, FileSessionLockP
 
     private volatile StoreKey? _cached;
 
-    /// <summary>The key id named by <c>store.json</c>; null when the file is missing or unreadable.</summary>
+    /// <summary>
+    /// The key id named by <c>store.json</c>; null when the file is missing or unreadable. A <c>store.json</c> from an
+    /// unknown format is StorageCorrupt.
+    /// </summary>
     internal async ValueTask<Guid?> ReadKeyIdAsync(CancellationToken ct)
     {
         byte[]? contents;
@@ -73,7 +77,9 @@ internal sealed class StoreKeyManager(SessionRecordFiles files, FileSessionLockP
             // A failed save leaves store.json naming a key that is not found, so the next write replaces it.
             // A save abandoned at its deadline may still complete later, leaving a rare orphaned keyring entry;
             // deletion of old entries is best effort.
-            await CallProtectorAsync(() => protector.SaveAsync(created.KeyId, created.Key, ct)).ConfigureAwait(false);
+            // The protector gets its own copy, so nothing it does to the array can change the cached key.
+            var toSave = created.Key.ToArray();
+            await CallProtectorAsync(() => protector.SaveAsync(created.KeyId, toSave, ct)).ConfigureAwait(false);
             _cached = created;
 
             if (oldKeyId is Guid replaced && replaced != created.KeyId)
@@ -97,9 +103,17 @@ internal sealed class StoreKeyManager(SessionRecordFiles files, FileSessionLockP
         await using (lease.ConfigureAwait(false))
         {
             _cached = null;
-            if (await ReadKeyIdAsync(ct).ConfigureAwait(false) is Guid keyId)
+            try
             {
-                await CallProtectorAsync(() => protector.DeleteAsync(keyId, ct)).ConfigureAwait(false);
+                if (await ReadKeyIdAsync(ct).ConfigureAwait(false) is Guid keyId)
+                {
+                    await CallProtectorAsync(() => protector.DeleteAsync(keyId, ct)).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                // A concurrent read on this instance may have cached the key while it was being deleted.
+                _cached = null;
             }
         }
     }
@@ -112,7 +126,9 @@ internal sealed class StoreKeyManager(SessionRecordFiles files, FileSessionLockP
         switch (lookup.Status)
         {
             case KeyLookupStatus.Found when lookup.Key is { Length: ProtectedRecordCodec.KeySize } key:
-                var found = new StoreKey(keyId, key);
+                // The returned array is ours, but cache a copy in case the protector still clears it, then clear it.
+                var found = new StoreKey(keyId, key.ToArray());
+                CryptographicOperations.ZeroMemory(key);
                 _cached = found;
                 return found;
             case KeyLookupStatus.Found:
@@ -155,48 +171,67 @@ internal sealed class StoreKeyManager(SessionRecordFiles files, FileSessionLockP
         return buffer.WrittenSpan.ToArray();
     }
 
-    // Exactly {"format":1,"keyId":"<32 hex>"}; anything else is unreadable.
+    // {"format":1,"keyId":"<32 hex, not all zero>"} is the key id. A well-formed object from an unknown (newer) format,
+    // one with a numeric format other than 1 or any property besides format and keyId, is StorageCorrupt, so it is
+    // never replaced and a downgrade never destroys a newer store. Anything else (not one JSON object within the bound,
+    // or a format-1 object without a usable key id) is unreadable: null, and the next write may replace it.
     internal static Guid? Parse(ReadOnlySpan<byte> contents)
     {
         if (contents.Length > MaxStoreFileBytes) { return null; }
+        bool unknown = false, duplicate = false, formatOne = false;
+        Guid? keyId = null;
         try
         {
-            var reader = new Utf8JsonReader(contents, new JsonReaderOptions { MaxDepth = 2 });
+            var reader = new Utf8JsonReader(contents, new JsonReaderOptions { MaxDepth = 64 });
             if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject) { return null; }
-            int? format = null;
-            Guid? keyId = null;
+            bool sawFormat = false, sawKeyId = false;
             while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
             {
                 if (reader.ValueTextEquals("format"u8))
                 {
-                    if (format is not null || !reader.Read() || reader.TokenType != JsonTokenType.Number ||
-                        !reader.TryGetInt32(out var value))
+                    duplicate |= sawFormat;
+                    sawFormat = true;
+                    reader.Read();
+                    if (reader.TokenType == JsonTokenType.Number)
                     {
-                        return null;
+                        if (reader.TryGetInt32(out var value) && value == Format) { formatOne = true; }
+                        else { unknown = true; }
                     }
-                    format = value;
+                    else
+                    {
+                        reader.Skip();
+                    }
                 }
                 else if (reader.ValueTextEquals("keyId"u8))
                 {
-                    if (keyId is not null || !reader.Read() || reader.TokenType != JsonTokenType.String ||
-                        !Guid.TryParseExact(reader.GetString(), "N", out var value))
+                    duplicate |= sawKeyId;
+                    sawKeyId = true;
+                    reader.Read();
+                    if (reader.TokenType == JsonTokenType.String &&
+                        Guid.TryParseExact(reader.GetString(), "N", out var value) && value != Guid.Empty)
                     {
-                        return null;
+                        keyId = value;
                     }
-                    keyId = value;
+                    else
+                    {
+                        reader.Skip();
+                    }
                 }
                 else
                 {
-                    return null;
+                    unknown = true;
+                    reader.Read();
+                    reader.Skip();
                 }
             }
             // Trailing content after the object throws; whitespace is allowed.
             if (reader.TokenType != JsonTokenType.EndObject || reader.Read()) { return null; }
-            return format == Format && keyId is Guid id && id != Guid.Empty ? id : null;
         }
         catch (JsonException)
         {
             return null;
         }
+        if (unknown) { throw new CliAuthException(AuthErrorCode.StorageCorrupt); }
+        return formatOne && !duplicate && keyId is Guid id ? id : null;
     }
 }

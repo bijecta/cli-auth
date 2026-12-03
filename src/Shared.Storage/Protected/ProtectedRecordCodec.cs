@@ -20,6 +20,7 @@ internal static class ProtectedRecordCodec
     internal static byte[] Encrypt(ReadOnlySpan<byte> key, Guid keyId, SessionKey sessionKey, ReadOnlySpan<byte> plaintext)
     {
         ArgumentNullException.ThrowIfNull(sessionKey);
+        ThrowIfUnsupported();
         if (key.Length != KeySize)
         {
             throw new CliAuthException(AuthErrorCode.InvalidRequest);
@@ -49,6 +50,7 @@ internal static class ProtectedRecordCodec
     internal static byte[] Decrypt(ReadOnlySpan<byte> key, Guid keyId, SessionKey sessionKey, ReadOnlySpan<byte> record)
     {
         ArgumentNullException.ThrowIfNull(sessionKey);
+        ThrowIfUnsupported();
         if (key.Length != KeySize
             || record.Length < HeaderSize + TagSize
             || !record[..4].SequenceEqual(Magic)
@@ -78,6 +80,13 @@ internal static class ProtectedRecordCodec
         }
     }
 
+    // No PlatformNotSupportedException escapes: a runtime without AES-GCM cannot protect anything.
+    private static void ThrowIfUnsupported()
+    {
+        if (!AesGcm.IsSupported) { throw new CliAuthException(AuthErrorCode.StorageUnavailable); }
+    }
+
+    // Domain (UTF-8), version byte, key id (16 bytes, big-endian), session key (UTF-8); no separators.
     private static byte[] AssociatedData(Guid keyId, SessionKey sessionKey)
     {
         var value = sessionKey.Value;

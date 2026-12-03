@@ -76,8 +76,11 @@ The plaintext store's file names, format, and behaviour do not change; its exist
   AES-256-GCM ciphertext of the existing session JSON, then the 16-byte tag.
 - Associated data: `Bijecta.CliAuth.Protected/v1`, the format version, the key id, and the session key.
   A record copied to another session's file name or another store fails authentication.
+- Associated-data bytes: the domain string in UTF-8, the version byte, the key id as 16 bytes big-endian, then the
+  session key in UTF-8, with no separators.
 - A fresh random nonce for every write. One key encrypts few records, far below GCM's random-nonce limits.
-- The existing 1 MiB read bound applies to the whole file.
+- The existing 1 MiB read bound applies to the whole file, so a write's session JSON may be at most 1 MiB − 33
+  bytes (header and tag); a larger session is `InvalidRequest`.
 - `System.Security.Cryptography.AesGcm`. Its support on all three OSes is the first thing tested.
 
 ### Key lifecycle
@@ -87,6 +90,8 @@ The plaintext store's file names, format, and behaviour do not change; its exist
   user, profile, or path, and moving the directory keeps working.
 - The key is 32 random bytes, created on the first write under a store-wide lease (the existing lease
   provider, on a fixed lock name), so two processes never create two keys. Reads never create a key.
+- The store-wide lease waits 75 seconds, longer than the 60-second macOS read deadline plus margin; contention
+  beyond that is `SessionBusy`.
 - Every key lookup has three outcomes: **found**, **definitively not found**, or **unavailable**.
   Not found means the OS said so (`errSecItemNotFound`; a libsecret lookup returning no secret and no
   error; no `store.key` on Windows). Locked, refused, no session bus, a missing library, a timeout, or any
@@ -95,6 +100,8 @@ The plaintext store's file names, format, and behaviour do not change; its exist
   unreadable, or its key is definitively not found (keyring reset, new machine, copied directory).
   Unavailable never creates a key: the operation fails with `StorageUnavailable`, so a locked keyring or
   an SSH session cannot invalidate a store's sessions.
+- A `store.json` from an unknown format version (a numeric format other than 1, or properties beyond `format` and
+  `keyId`) reads as `StorageCorrupt` and is never replaced, so a downgrade never destroys a newer store.
 - Records encrypted under another key, or that fail authentication with the current key, read as
   `StorageCorrupt`; that never replaces the key. Existing behaviour then applies: status and token
   acquisition report `StorageCorrupt`, explicit login replaces the record under the current key, and

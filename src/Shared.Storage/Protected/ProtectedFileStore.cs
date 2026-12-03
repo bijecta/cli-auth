@@ -19,8 +19,9 @@ internal sealed class ProtectedFileStore : ITokenStore, ISessionLockProvider
     internal const int MaxSessionDocumentBytes =
         SessionRecordFiles.MaxRecordBytes - ProtectedRecordCodec.HeaderSize - ProtectedRecordCodec.TagSize;
 
-    // How long a first write waits for another process creating or replacing the store's key.
-    internal static readonly TimeSpan StoreLeaseTimeout = TimeSpan.FromSeconds(30);
+    // How long a first write waits for another process creating or replacing the store's key: longer than the 60 s
+    // macOS keychain read deadline that process may be waiting on, plus margin. Contention beyond it is SessionBusy.
+    internal static readonly TimeSpan StoreLeaseTimeout = TimeSpan.FromSeconds(75);
 
     private readonly SessionRecordFiles _files;
     private readonly FileSessionLockProvider _locks;
@@ -74,8 +75,11 @@ internal sealed class ProtectedFileStore : ITokenStore, ISessionLockProvider
         }
         catch (CliAuthException error) when (error.ErrorCode == AuthErrorCode.StorageCorrupt)
         {
-            // Another instance may have replaced the key and rewritten this record since it was read. Retry once,
-            // re-reading both, only when store.json now names a different key; otherwise the record is corrupt.
+            // The record is read before store.json. Coordinator reads hold the session lease, so a cooperating writer
+            // cannot rewrite the record mid-read; this one retry (record, then key, re-read) helps only when
+            // store.json's key id changed after the record's key id was used, for example when another instance
+            // replaced a lost key and rewrote the record in between. It needs no cached key. If store.json still
+            // names the same key, the record is corrupt.
             if (await _keys.ReadKeyIdAsync(ct).ConfigureAwait(false) is not Guid current || current == storeKey.KeyId)
             {
                 throw;

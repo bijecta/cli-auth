@@ -27,16 +27,25 @@ internal interface IStoreKeyProtector
     /// Return Found with the stored bytes as they are, even when they are not
     /// <see cref="ProtectedRecordCodec.KeySize"/> bytes: the caller reports such a key as StorageCorrupt and never
     /// replaces it. Return NotFound only when the OS definitively reports no entry; every other failure is
-    /// Unavailable (or <c>CliAuthException(StorageUnavailable)</c>).
+    /// Unavailable (or <c>CliAuthException(StorageUnavailable)</c>). The returned array is owned by the caller: do not
+    /// retain, reuse, or modify it after returning.
     /// </remarks>
     ValueTask<KeyLookup> LoadAsync(Guid keyId, CancellationToken ct);
 
     /// <summary>Stores the key; failure is <c>CliAuthException(StorageUnavailable)</c>.</summary>
+    /// <remarks>
+    /// <paramref name="key"/> stays owned by the caller: do not retain or modify it (copy it first if a native call
+    /// needs a buffer to clear). The caller passes a copy it never uses again, so a call abandoned at its deadline
+    /// cannot affect the store's key.
+    /// </remarks>
     ValueTask SaveAsync(Guid keyId, byte[] key, CancellationToken ct);
 
     /// <summary>Removes the key, best effort; a missing key is success.</summary>
     ValueTask DeleteAsync(Guid keyId, CancellationToken ct);
 }
 
-/// <summary>A store's resolved key. The bytes are shared with the manager's cache and must not be modified.</summary>
+/// <summary>
+/// A store's resolved key. The bytes are the manager's cached copy, never an array a protector saw, and must not be
+/// modified.
+/// </summary>
 internal sealed record StoreKey(Guid KeyId, byte[] Key);
