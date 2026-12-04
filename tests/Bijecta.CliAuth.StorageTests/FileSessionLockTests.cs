@@ -1,5 +1,6 @@
 using Bijecta.CliAuth.Core;
 using Bijecta.CliAuth.Storage.File;
+using Bijecta.CliAuth.Storage.Internal;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Bijecta.CliAuth.StorageTests;

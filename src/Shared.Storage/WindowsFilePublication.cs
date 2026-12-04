@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Microsoft.Win32.SafeHandles;
 
-namespace Bijecta.CliAuth.Storage.File;
+namespace Bijecta.CliAuth.Storage.Internal;
 
 // FILE_RENAME_INFO with REPLACE_IF_EXISTS | POSIX_SEMANTICS preserves open readers.
 // There is deliberately no copy/delete, delete-first, or legacy-rename fallback.

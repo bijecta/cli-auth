@@ -1,5 +1,6 @@
 using Bijecta.CliAuth.Core;
 using Bijecta.CliAuth.Storage.File;
+using Bijecta.CliAuth.Storage.Internal;
 
 namespace Bijecta.CliAuth.StorageTests;
 
@@ -134,8 +135,8 @@ public sealed class FileLogoutTests
     [InlineData("0123456789abcdef0123456789abcdeg", false)]
     public void StagingFileNamesMatchOnlyWriteAsyncOutput(string suffix, bool expected)
     {
-        Assert.Equal(expected, FileTokenStore.IsStagingFileName($".{Key.Value}.{suffix}.tmp", Key));
-        Assert.False(FileTokenStore.IsStagingFileName($".{OtherKey.Value}.{suffix}.tmp", Key));
+        Assert.Equal(expected, SessionRecordFiles.IsStagingFileName($".{Key.Value}.{suffix}.tmp", Key.Value + ".json"));
+        Assert.False(SessionRecordFiles.IsStagingFileName($".{OtherKey.Value}.{suffix}.tmp", Key.Value + ".json"));
     }
 
     private sealed class TestDirectory : IDisposable

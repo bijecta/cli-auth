@@ -4,15 +4,18 @@ Bijecta.CliAuth is a library for developers adding browser and device authentica
 to their own .NET CLIs. Applications configure their own OAuth 2.0/OIDC provider and
 own the command framework, user interaction, and presentation.
 
-**Current state:** immutable Core contracts, memory storage/locks, session
-coordination, lazy discovery, browser PKCE, device polling, strict loopback reception, and ID-token
-validation are implemented. Browser/protocol tests use signed synthetic tokens and
-real local sockets, including the public constructor's real HTTP backchannel.
-Ten Keycloak/Playwright integration tests and a user-run sample browser happy path
-have passed. Native launcher/process checks remain pending. Refresh, remote revocation, persistent
-backends, HTTP, and DI integration remain future work. See the
-[browser walkthrough](docs/usage/browser-login.md). Responsibilities below include
-that planned work.
+**Current state:** immutable Core contracts, memory storage and locks, session
+coordination, lazy discovery, browser PKCE, device polling, strict loopback reception,
+ID-token validation, and silent refresh are implemented. The plaintext file store
+(`FileTokenStore`) is complete: staged atomic writes, cross-process leases, logout by
+deletion, session listing, and private-location checks, verified on Ubuntu, Windows,
+and macOS. Libraries target `net10.0;net11.0` with C# 15 and stay Native AOT compatible.
+Keycloak, Duende IdentityServer, Auth0, and Microsoft Entra ID have passing provider
+runs (Okta is paused). Protected storage (milestone 3) is in progress: the
+platform-neutral encrypted core is built and tested, and the public macOS, Windows, and
+Linux stores come next. Remote revocation, HTTP, and DI integration remain future work.
+See the [browser walkthrough](docs/usage/browser-login.md) and the
+[roadmap](docs/ROADMAP.md). Responsibilities below include that planned work.
 
 ## Package boundaries
 
@@ -31,28 +34,45 @@ flowchart BT
 | Package | Responsibility |
 |---|---|
 | `Bijecta.CliAuth.Core` | Configuration, browser/device flow orchestration, internal protocol adapters, session coordination, refresh, public contracts, memory storage |
-| `Bijecta.CliAuth.Storage.File` | Compact JSON reads/staged replacement; locks/logout and full integration pending |
-| `Bijecta.CliAuth.Storage.MacOS` | Future macOS protected storage; mechanism deferred |
-| `Bijecta.CliAuth.Storage.Linux` | Future Linux protected storage; mechanism deferred |
-| `Bijecta.CliAuth.Storage.Windows` | Future Windows protected storage; mechanism deferred |
+| `Bijecta.CliAuth.Storage.File` | Explicitly selected plaintext store (`FileTokenStore`): compact JSON records, staged atomic replacement, leases, logout, private-location checks |
+| `Bijecta.CliAuth.Storage.MacOS` | Protected store (`KeychainTokenStore`, in progress): encrypted records, key in the login keychain |
+| `Bijecta.CliAuth.Storage.Linux` | Protected store (`SecretServiceTokenStore`, in progress): encrypted records, key in the Secret Service through libsecret |
+| `Bijecta.CliAuth.Storage.Windows` | Protected store (`DpapiTokenStore`, in progress): encrypted records, key in `store.key` protected with DPAPI |
 | `Bijecta.CliAuth.Extensions` | Optional DI registration and authenticated HTTP integration |
 
-The next storage milestone is an explicitly selected plaintext file backend with
-atomic replacement, cross-process coordination, and durable logout tracking. Its
-package now exposes FileTokenStore reads and same-directory staged replacement using compact JSON.
-Matching locks, logout, the plaintext policy value, and ITokenStore
-integration are not implemented yet. See [the format](docs/usage/session-file-format.md).
-[ADR 0005](docs/decisions/0005-plaintext-persistence-first.md) defers protected storage
-and reopens the choice between native credential storage and encrypted files.
+The plaintext store is selected deliberately: the profile declares
+`PersistenceMode.Plaintext` and the host passes a `FileTokenStore`
+([ADR 0008](docs/decisions/0008-plaintext-persistence-integration.md),
+[format](docs/usage/session-file-format.md)). Its leases follow
+[ADR 0006](docs/decisions/0006-cross-platform-session-locks.md), and logout deletes
+records ([ADR 0007](docs/decisions/0007-logout-deletes-session-records.md)).
+
+Protected storage follows [ADR 0011](docs/decisions/0011-protected-storage.md). Each
+session is one encrypted file, `<session key>.session`: magic `BCAP`, version `1`, a
+random 12-byte nonce, the AES-256-GCM ciphertext of the session JSON, and a 16-byte tag.
+The associated data binds the format, the key id, and the session key, so a record
+copied to another session or store fails authentication. One random 32-byte key per
+store directory lives in the OS keyring under a random key id named by `store.json`.
+A key is created only under a store-wide lease, and only when `store.json` is missing
+or unreadable or its key is definitively not found. A locked or unreachable keyring
+is `StorageUnavailable` and never creates or replaces a key. Keyring calls run with
+deadlines (10 s; 60 s for macOS reads), so a stuck keyring cannot hold a lease. Logout
+removes records, never the key. Plaintext and protected stores can share a directory
+without reading each other's records.
 
 The application explicitly selects a storage implementation. Core and Extensions
 neither reference nor automatically select platform storage packages. A macOS-only
 consumer can reference Storage.MacOS without bringing in the other backends.
 
 `src/Shared.Storage` contains internal source compiled into each storage assembly.
-It is not another public package. Platform dependencies belong only to their
-respective backend projects. Storage implementations must share a consistent
-atomicity and coordination contract; a custom implementation must satisfy it too.
+It is not another public package. It holds the file machinery shared by every store
+(location checks, leases, Windows publication, staged writes, orphan cleanup, and the
+session serializer) and the protected core (`ProtectedRecordCodec`, `KeyringCall`,
+`IStoreKeyProtector`, `StoreKeyManager`, and `ProtectedFileStore`). Each platform
+package adds only a native key protector and a thin public store. Platform dependencies
+belong only to their respective backend projects. Every store passes the shared
+conformance suite (`tests/Shared.Conformance`); a custom implementation must meet the
+same atomicity and coordination contract.
 
 ## Ownership and extension points
 
@@ -118,18 +138,19 @@ missing selected-flow capabilities return UnsupportedCapability without fallback
 ## Sessions, storage, and HTTP
 
 The session coordinator owns silent cached-token acquisition, expiry decisions,
-and login/logout concurrency. Refresh coordination is the next lifecycle feature;
-a refresh-required acquisition currently returns UnsupportedCapability without
-clearing the session or starting interaction. Persistent stores must support atomic updates and
-coordination between cooperating local processes. Memory storage is explicitly
-selected and process-local. Plaintext persistence must be deliberately selected;
-it is never a fallback from a failed protected store. Restrictive permissions do
-not provide at-rest encryption. Protection, key lifecycle, and optional platform
-user verification remain later design decisions.
+refresh, and login/logout concurrency. Refresh runs under the session lease through
+the request and commit, so logout or login waits for it and a refresh never overwrites
+them; `invalid_grant` leaves a credential-free ReauthenticationRequired marker
+([ADR 0009](docs/decisions/0009-silent-refresh.md)). Persistent stores must support
+atomic updates and coordination between cooperating local processes. Memory storage
+is explicitly selected and process-local. Plaintext persistence must be deliberately
+selected; it is never a fallback from a failed protected store. Restrictive
+permissions do not provide at-rest encryption; protected stores encrypt each record
+with a key held by the OS.
 
 Status and ordinary local logout require no provider communication. A usable cached
 token can be returned without discovery. Refresh and explicitly requested remote
-revocation will need the provider, but do not initiate interactive login. Logout
+revocation need the provider, but do not initiate interactive login. Logout
 commits deletion before optional revocation, releases the lease for remote work,
 and reports its outcome separately. The fake-tested revocation path has a 30-second
 cancellable deadline; the default public adapter currently reports Unsupported.
@@ -141,28 +162,25 @@ and protocol secrets must be excluded from normal diagnostics.
 
 ## Samples and verification
 
-System.CommandLine belongs to the sample CLI, not Core. The Keycloak fixture provides
-browser and device clients; a user-run browser login/acquire/status/logout smoke test passed.
-A separate integration test solution uses test-only Testcontainers and Playwright
-dependencies to start disposable Keycloak and exercise the public authenticator.
-Its ten tests cover browser/device login, cached acquisition, local logout, SSO reuse,
-consent acceptance/denial, cancellation, callback port collision, and disabled device
-grants. They passed locally; the latest hosted Linux CI status is not confirmed. The three-OS solution
-keeps the deterministic tests free of container/browser prerequisites. The existing
-ISystemBrowser extension supplies the Playwright launcher, so native desktop
-launchers still need separate checks.
-The sample accepts `demo --flow device`; see [device login](docs/usage/device-login.md). Provider support is
-claimed only after testing; an optional single protected API may demonstrate HTTP
-integration. Workers and token exchange are outside scope.
+System.CommandLine belongs to the sample CLI, not Core. A Native AOT build of the
+sample is published and smoke-tested on all three OSes in CI. The integration solution
+uses test-only Testcontainers and Playwright dependencies: a disposable Keycloak suite
+covers browser and device login, refresh, cached acquisition, logout, SSO reuse,
+consent, cancellation, port collision, and disabled device grants, and a provider
+harness runs shared scenarios against Duende IdentityServer, Auth0, and Microsoft Entra
+ID ([compatibility table](docs/providers/README.md),
+[ADR 0010](docs/decisions/0010-provider-compatibility.md)). The three-OS solution keeps
+the deterministic tests free of container and browser prerequisites. The sample
+accepts `demo --flow device`; see [device login](docs/usage/device-login.md). Workers
+and token exchange are outside scope.
 
-Current automated checks verify package boundaries plus local configuration,
-isolation, redaction, expiry, process-local memory-store/lock behavior, and coordinator
-composition, login/logout races, and fault handling through fakes. Browser tests also
-exercise signed-token rejection, lazy discovery/cache, PKCE binding, callback abuse,
-concurrency limits, cancellation, deadlines, and bounded transport. The integration
-suite additionally exercises real Keycloak and Chromium. Native-storage, HTTP
-integration, and cross-process tests remain future work; compiling a backend
-project does not establish OS support.
+Current automated checks cover package boundaries, configuration, isolation,
+redaction, expiry, coordinator races and faults, signed-token rejection, discovery,
+PKCE, callback abuse, deadlines, bounded transport, refresh, the plaintext store,
+cross-process lease and refresh races, and the protected core (codec, key lifecycle,
+keyring deadlines, and key replacement by another process) against a fake keyring.
+Native keyring, protected cross-process, and HTTP integration tests remain future work;
+compiling a backend project does not establish OS support.
 
 ## Decision records
 
@@ -174,3 +192,9 @@ record the reasons and tradeoffs behind individual decisions:
 - [0003: Protocol dependency selection](docs/decisions/0003-protocol-dependency-selection.md), supported by [runnable spikes](spikes/README.md)
 - [0004: Authenticator storage and profile scope](docs/decisions/0004-authenticator-storage-and-profile-scope.md)
 - [0005: Plaintext persistence first](docs/decisions/0005-plaintext-persistence-first.md)
+- [0006: Cross-platform session leases](docs/decisions/0006-cross-platform-session-locks.md)
+- [0007: Logout deletes session records](docs/decisions/0007-logout-deletes-session-records.md)
+- [0008: Plaintext persistence integration](docs/decisions/0008-plaintext-persistence-integration.md)
+- [0009: Silent refresh](docs/decisions/0009-silent-refresh.md)
+- [0010: Provider compatibility](docs/decisions/0010-provider-compatibility.md)
+- [0011: Protected storage](docs/decisions/0011-protected-storage.md)

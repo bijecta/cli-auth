@@ -1,6 +1,6 @@
 using Bijecta.CliAuth.Core;
 
-namespace Bijecta.CliAuth.Storage.File;
+namespace Bijecta.CliAuth.Storage.Internal;
 
 internal sealed class FileSessionLockProvider(string directory, TimeProvider timeProvider,
     Func<TimeSpan> retryDelay, Action? beforeHandoff)

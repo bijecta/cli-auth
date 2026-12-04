@@ -3,7 +3,7 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using Bijecta.CliAuth.Core;
 
-namespace Bijecta.CliAuth.Storage.File;
+namespace Bijecta.CliAuth.Storage.Internal;
 
 // ADR 0008: the storage directory and session files must be private to the current user.
 // Violations throw StorageInsecure; ordinary I/O failures surface as IOException for callers to sanitize.

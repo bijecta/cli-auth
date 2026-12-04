@@ -8,6 +8,7 @@
     <PackageReference Include="xunit.v3.mtp-v2" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" PrivateAssets="all" />
     <Using Include="Xunit" />
+    <Compile Include="../Shared.Conformance/*.cs" LinkBase="Conformance" />
     <ProjectReference Include="../../src/Bijecta.CliAuth.Storage.File/Bijecta.CliAuth.Storage.File.csproj" />
     <ProjectReference Include="../Bijecta.CliAuth.LockProcess/Bijecta.CliAuth.LockProcess.csproj" ReferenceOutputAssembly="false" SetTargetFramework="TargetFramework=net11.0"
       OutputItemType="LockProcessAssembly" />

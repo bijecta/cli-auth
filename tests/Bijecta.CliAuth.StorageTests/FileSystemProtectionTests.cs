@@ -3,6 +3,7 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using Bijecta.CliAuth.Core;
 using Bijecta.CliAuth.Storage.File;
+using Bijecta.CliAuth.Storage.Internal;
 
 namespace Bijecta.CliAuth.StorageTests;
 

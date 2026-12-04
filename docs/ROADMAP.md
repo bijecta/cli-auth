@@ -5,7 +5,7 @@ project is going and what "done" means for each milestone. Detailed checklists f
 an active milestone live in their own plan file (as [storage-plan.md](storage-plan.md)
 did for storage); architecture choices live in [ADRs](decisions/).
 
-Last updated: 2026-12-02.
+Last updated: 2026-12-03.
 
 ## Direction
 
@@ -39,16 +39,27 @@ HTTP and DI layer, then the first preview.
   [ADR 0011](decisions/0011-protected-storage.md) and the toolchain amendment to
   [ADR 0003](decisions/0003-protocol-dependency-selection.md). The task-by-task
   implementation plan is internal: it lives in the parent workspace, outside Git.
-- Implemented locally on branch `milestone-3/toolchain` (not yet pushed): the toolchain step
-  (.NET SDK 11.0.100, libraries and tests on `net10.0;net11.0`, `LangVersion` 15, sample and helper
-  processes on `net11.0`, CI installs the .NET 10 runtime next to the pinned SDK). Verified on macOS:
-  zero-warning Release build of both solutions, locked restores pass for both, format checks pass,
-  `net11.0` tests 457 passed and 4 skipped (Windows-only), every library builds with `IsAotCompatible`
-  without warnings, and the osx-arm64 AOT publish of the sample (`-f net11.0`) runs. The `net10.0` test
-  runs were not executed locally because the .NET 10 runtime was not installed yet. C# 15 findings are in
-  the ADR 0003 amendment.
-- **Next action:** the controller pushes PR A (this branch) and records the hosted run (all seven
-  checks, including `net10.0` tests); then the next protected-storage task.
+- Done: the milestone 3 toolchain step (PR #16, merged as `deb747d`; hosted run: all seven checks passed,
+  Ubuntu job 922 tests across both targets): .NET SDK 11.0.100, libraries and tests on `net10.0;net11.0`,
+  `LangVersion` 15, sample and helper processes on `net11.0`, CI installs the .NET 10 runtime next to the
+  pinned SDK. C# 15 findings are in the ADR 0003 amendment.
+- PR B (protected core, Tasks 2–5), PR #17 on branch `milestone-3/protected-core`. Task 2: the plaintext
+  store's file machinery lives in `src/Shared.Storage` (including `SessionRecordFiles`) and compiles into every storage
+  assembly, with a reusable conformance suite (`tests/Shared.Conformance`). Task 3: `ProtectedRecordCodec`, the
+  AES-256-GCM record format of ADR 0011 (no AES-GCM support is `StorageUnavailable`). Task 4: `KeyringCall` (10 s / 60 s
+  deadlines), the `IStoreKeyProtector` contract (callers own key buffers), and `StoreKeyManager` (key created only under
+  the store-wide lease; unavailable never replaces; a malformed key or a `store.json` from an unknown format is
+  `StorageCorrupt` and never replaced). Task 5: `ProtectedFileStore` (`<session key>.session` records, missing records
+  make no keyring call, one retry when `store.json` names a new key mid-read, logout never removes the key, 75 s
+  store-wide lease, session JSON at most 1 MiB − 33 bytes). A whole-branch review's fix wave is applied. Verified on
+  macOS: `net11.0` solution 555 passed, 4 skipped (Windows-only); the five protected-storage test classes (89 tests)
+  passed 10 runs in a row; zero-warning Release build, both format checks, per-library `IsAotCompatible` builds, and
+  locked restore clean. Hosted run on `1761bd9` (main merged in): all seven checks passed, covering `net10.0`,
+  Windows, and Linux. A review follow-up commit clears a malformed keyring key and the saved key copy, rejects a
+  non-positive keyring deadline, and adds the missing `Assert.Null(InnerException)` checks.
+- **Next action:** confirm the follow-up commit's hosted run is green, merge PR #17, then Task 6 (PR C). PR C carries
+  over from the review: a stuck-call deadline test per platform protector, `[DebuggerDisplay]` on the public stores,
+  and a `KeyringTests`-side replacement for the `PrivateTestFiles` helper the conformance suite uses.
 
 ## Rules for every milestone
 
