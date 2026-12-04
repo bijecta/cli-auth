@@ -101,10 +101,23 @@ HTTP and DI layer, then the first preview.
   refusal on Windows/macOS; stuck lookup, store, clear, and probe deadlines (still pending at 9 s), status mapping,
   locked collection, probe outcomes, Base64 secret, and schema layout on every OS. Verified on macOS: KeyringTests
   `net11.0` (Linux tests skip), `net11.0` solution tests, both format checks, locked restore, zero-warning Release
-  build, and the Linux and macOS libraries' `IsAotCompatible` builds clean. Linux tests await the hosted run.
-- **Next action:** read the hosted Ubuntu run of Task 9 (the `SecretServiceStoreTests` and
-  `SecretServiceStoreConformanceTests` tests must show as executed, not skipped), then Task 10 (cross-process tests
-  against protected storage).
+  build, and the Linux and macOS libraries' `IsAotCompatible` builds clean. Hosted run 47434133687 on `8014876`: 7/7
+  passed; Linux KeyringTests ran 50 tests on each of `net10.0` and `net11.0` against real gnome-keyring, the only
+  SecretService skip being the other-OS test.
+  Task 10 done locally: `Bijecta.CliAuth.SessionProcess` references all three platform stores; its second argument
+  `protected` selects the host OS's store through the internal `beforePublish` constructor (profiles use
+  `PersistenceMode.Protected`, the `STAGED` pause works for protected writes), `delete-key` calls
+  `DeleteStoreKeyAsync`, and `probe-secret-service` became `probe` for every OS (the KeyringTests no-session-bus test
+  uses it). The helper names only public types and single-assembly internals (shared internals would be CS0433).
+  `ProtectedCrossProcessTests`: `ProtectedSessionsAreSharedBetweenProcesses`, `ConcurrentFirstLoginsCreateOneStoreKey`,
+  and `ProcessKilledAfterStagingKeepsThePreviousSession`. Keys are created and deleted only by child processes
+  (macOS creator-only access); cleanup runs a child `delete-key` and never replaces a test failure. A child `probe`
+  skips the tests without a keyring, or fails them under `CLIAUTH_REQUIRE_KEYRING=1`, which the CI test steps set.
+  Verified on macOS against the real login keychain: the three tests failed first, then passed ten consecutive runs;
+  the full ProcessTests project passed (13 tests); no `Bijecta.CliAuth` keychain item was left behind. Windows and
+  Linux cross-process runs await the hosted run.
+- **Next action:** read the hosted run of Task 10 (`ProtectedCrossProcessTests` must show as executed, not skipped,
+  on Windows, macOS, and Linux), then Task 11 (sample, AOT smoke, and docs).
 
 ## Rules for every milestone
 

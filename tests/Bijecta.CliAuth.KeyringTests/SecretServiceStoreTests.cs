@@ -91,7 +91,7 @@ public sealed class SecretServiceStoreTests
             UseShellExecute = false,
         };
         start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "SessionProcess", "Bijecta.CliAuth.SessionProcess.dll"));
-        start.ArgumentList.Add("probe-secret-service");
+        start.ArgumentList.Add("probe");
         Assert.True(start.Environment.Remove("DBUS_SESSION_BUS_ADDRESS"));
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(30));

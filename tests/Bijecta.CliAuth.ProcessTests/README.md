@@ -26,6 +26,13 @@ the expiry margin. The tests cover:
 - logout and login in another process waiting for a running refresh and still winning:
   a refresh cannot resurrect a logged-out session or overwrite a newer login.
 
+`ProtectedCrossProcessTests` repeat the sharing, concurrent-first-login, and killed-after-staging
+scenarios over the host OS's protected store (the helper's second argument `protected`; ADR 0011).
+Keys are created and deleted only by children (`delete-key`), never by the test host, because on
+macOS only the creating process may read a Keychain item without a prompt. A child `probe` decides
+whether a keyring is usable: the tests skip when it is not, or fail under `CLIAUTH_REQUIRE_KEYRING=1`
+(set in CI). Local runs use the real login keychain (service `Bijecta.CliAuth`, synthetic keys).
+
 The helper is built by the solution and copied to the test output's `SessionProcess`
 directory; the normal solution test command and the Ubuntu/Windows/macOS CI matrix run
 this suite.
