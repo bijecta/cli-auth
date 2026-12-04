@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsTestProject>true</IsTestProject>
+    <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.mtp-v2" PrivateAssets="all" />
+    <Using Include="Xunit" />
+    <Compile Include="../Shared.Conformance/*.cs" LinkBase="Conformance" />
+    <ProjectReference Include="../../src/Bijecta.CliAuth.Storage.Windows/Bijecta.CliAuth.Storage.Windows.csproj" />
+    <ProjectReference Include="../../src/Bijecta.CliAuth.Storage.MacOS/Bijecta.CliAuth.Storage.MacOS.csproj" />
+    <ProjectReference Include="../../src/Bijecta.CliAuth.Storage.Linux/Bijecta.CliAuth.Storage.Linux.csproj" />
+  </ItemGroup>
+</Project>

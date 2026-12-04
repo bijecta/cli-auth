@@ -43,23 +43,19 @@ HTTP and DI layer, then the first preview.
   Ubuntu job 922 tests across both targets): .NET SDK 11.0.100, libraries and tests on `net10.0;net11.0`,
   `LangVersion` 15, sample and helper processes on `net11.0`, CI installs the .NET 10 runtime next to the
   pinned SDK. C# 15 findings are in the ADR 0003 amendment.
-- PR B (protected core, Tasks 2–5), PR #17 on branch `milestone-3/protected-core`. Task 2: the plaintext
-  store's file machinery lives in `src/Shared.Storage` (including `SessionRecordFiles`) and compiles into every storage
-  assembly, with a reusable conformance suite (`tests/Shared.Conformance`). Task 3: `ProtectedRecordCodec`, the
-  AES-256-GCM record format of ADR 0011 (no AES-GCM support is `StorageUnavailable`). Task 4: `KeyringCall` (10 s / 60 s
-  deadlines), the `IStoreKeyProtector` contract (callers own key buffers), and `StoreKeyManager` (key created only under
-  the store-wide lease; unavailable never replaces; a malformed key or a `store.json` from an unknown format is
-  `StorageCorrupt` and never replaced). Task 5: `ProtectedFileStore` (`<session key>.session` records, missing records
-  make no keyring call, one retry when `store.json` names a new key mid-read, logout never removes the key, 75 s
-  store-wide lease, session JSON at most 1 MiB − 33 bytes). A whole-branch review's fix wave is applied. Verified on
-  macOS: `net11.0` solution 555 passed, 4 skipped (Windows-only); the five protected-storage test classes (89 tests)
-  passed 10 runs in a row; zero-warning Release build, both format checks, per-library `IsAotCompatible` builds, and
-  locked restore clean. Hosted run on `1761bd9` (main merged in): all seven checks passed, covering `net10.0`,
-  Windows, and Linux. A review follow-up commit clears a malformed keyring key and the saved key copy, rejects a
-  non-positive keyring deadline, and adds the missing `Assert.Null(InnerException)` checks.
-- **Next action:** confirm the follow-up commit's hosted run is green, merge PR #17, then Task 6 (PR C). PR C carries
-  over from the review: a stuck-call deadline test per platform protector, `[DebuggerDisplay]` on the public stores,
-  and a `KeyringTests`-side replacement for the `PrivateTestFiles` helper the conformance suite uses.
+- Done: PR B (protected core, Tasks 2–5) merged as PR #17 (`16eb3d0`); final hosted run on `776881c` passed all
+  seven checks.
+- PR C (platform stores, Tasks 6–9) in progress on branch `milestone-3/platform-stores`. Task 6 done locally: Core's
+  `ProtectedStoreAvailability` enum (unit-tested), `tests/Bijecta.CliAuth.KeyringTests` (links the conformance suite;
+  placeholder tests of `KeyringTestSupport.RequireAvailable` skip, or fail under `CLIAUTH_REQUIRE_KEYRING=1`, until
+  Tasks 7–9 replace them), `InternalsVisibleTo` for the three platform assemblies, and CI keyrings (macOS keychain,
+  Linux gnome-keyring under `dbus-run-session`, `CLIAUTH_REQUIRE_KEYRING=1` on the test steps). The conformance
+  suite no longer uses the StorageTests-only `PrivateTestFiles` helper: its garbage-record test overwrites a stored record in place. Verified on
+  macOS: `net11.0` solution tests, both format checks, locked restore, and a zero-warning Release build clean. Not
+  pushed; no hosted run yet.
+- **Next action:** push `milestone-3/platform-stores`, open PR C and read its hosted run, then Task 7 (Windows
+  `DpapiTokenStore`). PR C also carries over from the PR B review: a stuck-call deadline test per platform protector
+  and `[DebuggerDisplay]` on the public stores.
 
 ## Rules for every milestone
 

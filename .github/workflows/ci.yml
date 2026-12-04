@@ -39,7 +39,32 @@ jobs:
       - name: Build .NET fixture helper
         if: runner.os == 'Linux'
         run: dotnet build samples/keycloak/fixture.cs --configuration Release
-      - name: Test
+      # Real-keyring tests run against a keyring prepared here, and fail rather than skip when it is missing.
+      # Windows needs no setup: DPAPI works for the runner user.
+      - name: Create and unlock a macOS keychain
+        if: runner.os == 'macOS'
+        run: |
+          security create-keychain -p ci bijecta-ci.keychain
+          security list-keychains -d user -s bijecta-ci.keychain $(security list-keychains -d user | tr -d '"')
+          security default-keychain -s bijecta-ci.keychain
+          security unlock-keychain -p ci bijecta-ci.keychain
+          security set-keychain-settings bijecta-ci.keychain
+      - name: Install the Linux Secret Service
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gnome-keyring libsecret-1-0 dbus-x11
+      - name: Test (Linux)
+        if: runner.os == 'Linux'
+        env:
+          CLIAUTH_REQUIRE_KEYRING: "1"
+        run: >-
+          dbus-run-session -- bash -c 'echo -n ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null &&
+          dotnet test --solution Bijecta.CliAuth.slnx --configuration Release --no-build'
+      - name: Test (macOS and Windows)
+        if: runner.os != 'Linux'
+        env:
+          CLIAUTH_REQUIRE_KEYRING: "1"
         run: dotnet test --solution Bijecta.CliAuth.slnx --configuration Release --no-build
       - name: Check formatting
         if: runner.os == 'Linux'
