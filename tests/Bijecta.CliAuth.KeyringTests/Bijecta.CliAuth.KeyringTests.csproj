@@ -12,5 +12,20 @@
     <ProjectReference Include="../../src/Bijecta.CliAuth.Storage.Windows/Bijecta.CliAuth.Storage.Windows.csproj" />
     <ProjectReference Include="../../src/Bijecta.CliAuth.Storage.MacOS/Bijecta.CliAuth.Storage.MacOS.csproj" />
     <ProjectReference Include="../../src/Bijecta.CliAuth.Storage.Linux/Bijecta.CliAuth.Storage.Linux.csproj" />
+    <!-- The child process for ProbeWithoutSessionBusIsNoSession, which prints the Secret Service probe. -->
+    <ProjectReference Include="../Bijecta.CliAuth.SessionProcess/Bijecta.CliAuth.SessionProcess.csproj" ReferenceOutputAssembly="false" SetTargetFramework="TargetFramework=net11.0"
+      OutputItemType="SessionProcessAssembly" />
   </ItemGroup>
+  <!-- Copy from the helper's resolved output (honours configuration, RID, and output overrides), including subfolders. -->
+  <Target Name="CopySessionProcess" AfterTargets="Build" Condition="'$(TargetFramework)' != ''">
+    <PropertyGroup>
+      <SessionProcessOutputDirectory>@(SessionProcessAssembly->'%(RootDir)%(Directory)')</SessionProcessOutputDirectory>
+    </PropertyGroup>
+    <Error Condition="'$(SessionProcessOutputDirectory)' == ''" Text="The session helper output could not be resolved." />
+    <ItemGroup>
+      <SessionProcessFiles Include="$(SessionProcessOutputDirectory)**/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(SessionProcessFiles)" DestinationFiles="@(SessionProcessFiles->'$(OutDir)SessionProcess/%(RecursiveDir)%(Filename)%(Extension)')"
+      SkipUnchangedFiles="true" />
+  </Target>
 </Project>

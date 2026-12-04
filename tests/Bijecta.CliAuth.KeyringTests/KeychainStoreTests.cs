@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using System.Runtime.Versioning;
 using System.Text.Json;
 using Bijecta.CliAuth.Core;
@@ -552,7 +553,8 @@ public sealed class KeychainStoreTests
 }
 
 // Creates real-keychain stores whose item additions are recorded, and deletes every recorded item on disposal, so a
-// test leaves nothing in the login keychain even when it fails or its directory (and store.json) is already gone.
+// test leaves nothing in the login keychain even when it fails or its directory (and store.json) is already gone. Every
+// delete is attempted even when one fails; the failures are rethrown afterwards.
 [SupportedOSPlatform("macos")]
 internal sealed class KeychainItems : IAsyncDisposable
 {
@@ -578,9 +580,14 @@ internal sealed class KeychainItems : IAsyncDisposable
         string[] accounts;
         lock (_gate) { accounts = [.. _accounts]; }
         var protector = new KeychainKeyProtector(TimeProvider.System, KeychainOperations.Native);
+        // Every delete is attempted even when one fails; the failures are rethrown afterwards.
+        var failures = new List<Exception>();
         foreach (var account in accounts)
         {
-            await protector.DeleteAsync(Guid.ParseExact(account, "N"), CancellationToken.None);
+            try { await protector.DeleteAsync(Guid.ParseExact(account, "N"), CancellationToken.None); }
+            catch (Exception error) { failures.Add(error); }
         }
+        if (failures.Count == 1) { ExceptionDispatchInfo.Throw(failures[0]); }
+        if (failures.Count > 1) { throw new AggregateException(failures); }
     }
 }

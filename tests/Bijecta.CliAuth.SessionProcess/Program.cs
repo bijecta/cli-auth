@@ -1,5 +1,15 @@
 using Bijecta.CliAuth.Core;
 using Bijecta.CliAuth.Storage.File;
+using Bijecta.CliAuth.Storage.Linux;
+
+// One-shot mode for the keyring tests: prints the Linux Secret Service probe result (an enum name) and exits.
+if (args is ["probe-secret-service"])
+{
+    Console.WriteLine(OperatingSystem.IsLinux()
+        ? await SecretServiceTokenStore.ProbeAsync()
+        : ProtectedStoreAvailability.ServiceMissing);
+    return;
+}
 
 // Disposable cross-process test protocol: one command per stdin line, one result line per command.
 // A real CliAuthenticator and FileTokenStore run against a fake protocol issuing synthetic credentials;

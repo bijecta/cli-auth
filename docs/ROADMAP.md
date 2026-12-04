@@ -77,11 +77,34 @@ HTTP and DI layer, then the first preview.
   on Windows/Linux; stuck read (60 s), save and delete (10 s) and probe deadlines, status mapping, duplicate update,
   and probe outcomes on every OS. Verified on macOS against the real login keychain: KeyringTests `net11.0` (5
   consecutive runs, no item left behind), `net11.0` solution tests, both format checks, locked restore, zero-warning
-  Release build, and both platform libraries' `IsAotCompatible` builds clean. `net10.0` and the hosted macOS run
-  pending.
-- **Next action:** read the hosted macOS run of Task 8 (the `KeychainStoreTests` and `KeychainStoreConformanceTests`
-  tests must show as executed, not skipped), then Task 9 (Linux `SecretServiceTokenStore`). PR C still carries from
-  the PR B review a stuck-call deadline test for the Linux protector and `[DebuggerDisplay]` on its store.
+  Release build, and both platform libraries' `IsAotCompatible` builds clean. Hosted run 47431749792 on `9c2ff82`:
+  the macOS job ran 37 KeyringTests on each of `net10.0` and `net11.0` against a real CI keychain (12 skipped by
+  design), and all build and AOT jobs passed; one Keycloak browser test failed on `net10.0` with a browser-launch
+  error unrelated to the change and was re-run.
+  Task 9 done locally: Linux `SecretServiceTokenStore` (`[SupportedOSPlatform("linux")]`, throws `StorageUnavailable`
+  on another OS before any validation, `[DebuggerDisplay]` without the path, `ProbeAsync`: no `libsecret-1.so.0` is
+  `ServiceMissing`, no `DBUS_SESSION_BUS_ADDRESS` is `NoSession`, a Secret Service error or no default collection is
+  `ServiceMissing`, a locked default collection is `Locked`, a failure or the 10 s deadline is `Refused`, another OS
+  is `ServiceMissing`), `SecretServiceKeyProtector` (schema `dev.bijecta.CliAuth.StoreKey`, string attributes
+  `service` = `Bijecta.CliAuth` and `key-id`, label `Bijecta.CliAuth store key`, the key in Base64 as the secret in
+  the `default` collection; a locked, missing, or unreachable default collection is unavailable before any lookup,
+  store, or clear, so nothing prompts; a lookup returning no secret and no `GError` is not found, any `GError`
+  unavailable; a secret that is not Base64 reads as an empty key, so `StorageCorrupt`; every call, the collection
+  check included, under the 10 s deadline with a `GCancellable` cancelled by the call's token), and `LibSecret`
+  (`LibraryImport` only, the non-variadic `v` functions, a 592-byte `SecretSchema` allocated once and never freed,
+  attribute tables owning `g_strdup` copies, every `GObject`, `GError`, secret, and native buffer released, the Base64
+  buffer cleared). `Bijecta.CliAuth.SessionProcess` gains a `probe-secret-service` mode (and a Linux package
+  reference) for `ProbeWithoutSessionBusIsNoSession`; KeyringTests copies it beside the tests. The macOS test helper
+  `KeychainItems` now attempts every delete before rethrowing. Tests in `SecretServiceStoreTests.cs`: real Secret
+  Service conformance, probe, no-session-bus probe, `SecretIsFoundByServiceAndKeyIdOnly`, and
+  `DeletedItemReadsAsCorruptAndLoginRecovers` on Linux, with every stored secret recorded and cleared; other-OS
+  refusal on Windows/macOS; stuck lookup, store, clear, and probe deadlines (still pending at 9 s), status mapping,
+  locked collection, probe outcomes, Base64 secret, and schema layout on every OS. Verified on macOS: KeyringTests
+  `net11.0` (Linux tests skip), `net11.0` solution tests, both format checks, locked restore, zero-warning Release
+  build, and the Linux and macOS libraries' `IsAotCompatible` builds clean. Linux tests await the hosted run.
+- **Next action:** read the hosted Ubuntu run of Task 9 (the `SecretServiceStoreTests` and
+  `SecretServiceStoreConformanceTests` tests must show as executed, not skipped), then Task 10 (cross-process tests
+  against protected storage).
 
 ## Rules for every milestone
 
