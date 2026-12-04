@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3.mtp-v2" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" PrivateAssets="all" />
     <Using Include="Xunit" />
     <Compile Include="../Shared.Conformance/*.cs" LinkBase="Conformance" />
     <ProjectReference Include="../../src/Bijecta.CliAuth.Storage.Windows/Bijecta.CliAuth.Storage.Windows.csproj" />

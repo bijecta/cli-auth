@@ -7,7 +7,12 @@ with the store's probe result: an unavailable keyring skips the test locally, an
 
 This project references all three platform packages and gets `InternalsVisibleTo` from each, so the shared
 internal types compiled into every assembly are ambiguous here. Name only public types, or internals declared
-in a single platform assembly. The conformance suite is linked from `../Shared.Conformance`; Tasks 7–9 add a
-subclass per store. Until then `KeyringTestSupportTests` is a placeholder that tests the support code itself.
+in a single platform assembly. The conformance suite is linked from `../Shared.Conformance`, with a subclass per
+store. `KeyringTestSupportTests` tests the support code itself.
+
+- `DpapiStoreTests.cs` (Windows): the conformance suite, the probe, and `KeyFileHoldsNoRawKey` run against real
+  DPAPI on Windows and skip elsewhere; `ConstructingOnAnotherOsIsStorageUnavailable` runs on macOS and Linux. The
+  `store.key` format, error mapping, and stuck-call deadline tests drive `DpapiKeyProtector` with substitute DPAPI
+  operations and a `FakeTimeProvider`, so they run on every OS.
 No real credentials are used: records and keys are synthetic and live under a temporary directory or a
 throwaway keyring entry.

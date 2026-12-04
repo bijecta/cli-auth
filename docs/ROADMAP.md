@@ -5,7 +5,7 @@ project is going and what "done" means for each milestone. Detailed checklists f
 an active milestone live in their own plan file (as [storage-plan.md](storage-plan.md)
 did for storage); architecture choices live in [ADRs](decisions/).
 
-Last updated: 2026-12-03.
+Last updated: 2026-12-04.
 
 ## Direction
 
@@ -45,17 +45,25 @@ HTTP and DI layer, then the first preview.
   pinned SDK. C# 15 findings are in the ADR 0003 amendment.
 - Done: PR B (protected core, Tasks 2–5) merged as PR #17 (`16eb3d0`); final hosted run on `776881c` passed all
   seven checks.
-- PR C (platform stores, Tasks 6–9) in progress on branch `milestone-3/platform-stores`. Task 6 done locally: Core's
+- PR C (platform stores, Tasks 6–9) in progress on branch `milestone-3/platform-stores` (PR #18). Task 6: Core's
   `ProtectedStoreAvailability` enum (unit-tested), `tests/Bijecta.CliAuth.KeyringTests` (links the conformance suite;
-  placeholder tests of `KeyringTestSupport.RequireAvailable` skip, or fail under `CLIAUTH_REQUIRE_KEYRING=1`, until
-  Tasks 7–9 replace them), `InternalsVisibleTo` for the three platform assemblies, and CI keyrings (macOS keychain,
-  Linux gnome-keyring under `dbus-run-session`, `CLIAUTH_REQUIRE_KEYRING=1` on the test steps). The conformance
-  suite no longer uses the StorageTests-only `PrivateTestFiles` helper: its garbage-record test overwrites a stored record in place. Verified on
-  macOS: `net11.0` solution tests, both format checks, locked restore, and a zero-warning Release build clean. Not
-  pushed; no hosted run yet.
-- **Next action:** push `milestone-3/platform-stores`, open PR C and read its hosted run, then Task 7 (Windows
-  `DpapiTokenStore`). PR C also carries over from the PR B review: a stuck-call deadline test per platform protector
-  and `[DebuggerDisplay]` on the public stores.
+  `KeyringTestSupport.RequireAvailable` skips, or fails under `CLIAUTH_REQUIRE_KEYRING=1`), `InternalsVisibleTo` for
+  the three platform assemblies, and CI keyrings (macOS keychain, Linux gnome-keyring under `dbus-run-session`,
+  `CLIAUTH_REQUIRE_KEYRING=1` on the test steps). Hosted run 47426621143 on `4886a76`: all seven checks passed; the
+  macOS keychain, Linux Secret Service, and Linux test-under-D-Bus steps ran.
+  Task 7 done locally: Windows `DpapiTokenStore` (`[SupportedOSPlatform("windows")]`, throws `StorageUnavailable` on
+  another OS, `[DebuggerDisplay]` without the path, `ProbeAsync` by a throwaway DPAPI round trip), `DpapiKeyProtector`
+  (`store.key` = key id's 16 bytes big-endian + DPAPI blob, written through `SessionRecordFiles`; `ERROR_INVALID_DATA`
+  or `NTE_BAD_DATA` is not found, other failures unavailable; every DPAPI call under `KeyringCall` with an injectable
+  clock), and `Crypt32` (`LibraryImport`, `CRYPTPROTECT_UI_FORBIDDEN`, fixed entropy, native output zeroed and
+  `LocalFree`d). Tests in `DpapiStoreTests.cs`: real-DPAPI conformance, probe, and `KeyFileHoldsNoRawKey` on Windows;
+  `ConstructingOnAnotherOsIsStorageUnavailable` on macOS/Linux; stuck protect/unprotect deadline, lookup outcomes,
+  protect failure, and key-id-checked delete on every OS through substitute DPAPI operations. Verified on macOS:
+  `net11.0` solution tests (Windows tests skip), both format checks, locked restore, zero-warning Release build, and
+  the Windows library's `IsAotCompatible` build clean. Windows tests await the hosted run.
+- **Next action:** read the hosted Windows run of Task 7 (the `DpapiStoreTests` and `DpapiStoreConformanceTests`
+  tests must show as executed, not skipped), then Task 8 (macOS `KeychainTokenStore`). PR C still carries from the
+  PR B review a stuck-call deadline test for the macOS and Linux protectors and `[DebuggerDisplay]` on their stores.
 
 ## Rules for every milestone
 
