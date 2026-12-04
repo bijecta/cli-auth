@@ -57,8 +57,8 @@ reads and writes no session or key, never prompts, and finishes within the keyri
 | `Refused` | Any other failure, or the keyring did not answer in time. |
 
 On Windows the probe returns `Available` unless DPAPI fails a protect and unprotect round trip of
-throwaway bytes. The sample's `probe` command prints `{"availability":"<value>"}` for the host
-OS's store, whatever `--storage` says.
+throwaway bytes. The sample's `probe` command takes no `--storage` option: it always probes the host
+OS's protected store and prints `{"availability":"<value>"}`.
 
 A suggested message when the probe is not `Available`, such as on a server or container without a
 Secret Service: "No usable keyring on this machine. To store tokens unencrypted instead, run with

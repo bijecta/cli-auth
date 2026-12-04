@@ -23,7 +23,8 @@ smoke() {
   # Token acquisition without a session must fail with ReauthenticationRequired (exit code 3).
   set +e; "$exe" token --profile work "${args[@]}" 2> "$scratch/token.err"; local code=$?; set -e
   cat "$scratch/token.err"
-  [ "$code" -eq 3 ] && grep -qF '"errorCode":"ReauthenticationRequired"' "$scratch/token.err"
+  if [ "$code" -ne 3 ]; then echo "token exited $code, expected 3" >&2; exit 1; fi
+  grep -qF '"errorCode":"ReauthenticationRequired"' "$scratch/token.err"
   # The first per-session lock file names a session key. The store-wide lock (all zeros) is not one.
   local key
   key=$(basename "$(ls "$dir"/*.lock | grep -v '/0\{64\}\.lock$' | head -n 1)" .lock)
