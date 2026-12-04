@@ -40,24 +40,16 @@ public sealed class DpapiTokenStore : ITokenStore, ISessionLockProvider
         TimeProvider keyringTime, DpapiTransform protect, DpapiTransform unprotect)
     {
         if (!OperatingSystem.IsWindows()) { throw new CliAuthException(AuthErrorCode.StorageUnavailable); }
-        if (string.IsNullOrWhiteSpace(storageDirectory) || !Path.IsPathFullyQualified(storageDirectory))
-        {
-            throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
-        }
-        try { StorageDirectory = Path.GetFullPath(storageDirectory); }
-        catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
-        }
-        var protector = new DpapiKeyProtector(StorageDirectory, beforePublish, keyringTime, protect, unprotect);
-        _store = new ProtectedFileStore(StorageDirectory, protector, beforePublish);
+        // ProtectedFileStore validates the directory (absolute, else InvalidConfiguration) before creating the protector.
+        _store = new ProtectedFileStore(storageDirectory,
+            directory => new DpapiKeyProtector(directory, beforePublish, keyringTime, protect, unprotect), beforePublish);
     }
 
     /// <summary>Always Protected; declared without I/O.</summary>
     public PersistenceMode PersistenceMode => PersistenceMode.Protected;
 
     /// <summary>The host-selected directory; individual file names are derived from session keys.</summary>
-    public string StorageDirectory { get; }
+    public string StorageDirectory => _store.StorageDirectory;
 
     /// <summary>
     /// Reports whether DPAPI works for the current user: Available when a protect/unprotect round trip of throwaway

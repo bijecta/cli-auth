@@ -30,8 +30,18 @@ internal sealed class ProtectedFileStore : ITokenStore, ISessionLockProvider
     /// <summary>Validates an explicitly supplied absolute directory without accessing the filesystem or keyring.</summary>
     internal ProtectedFileStore(string storageDirectory, IStoreKeyProtector protector,
         Func<string, CancellationToken, Task>? beforePublish = null, TimeProvider? timeProvider = null)
+        : this(storageDirectory, NotNull(protector), beforePublish, timeProvider)
     {
-        ArgumentNullException.ThrowIfNull(protector);
+    }
+
+    /// <summary>
+    /// Validates the directory as above, then creates the protector for the validated full path; the platform stores
+    /// use this so the directory is validated in one place.
+    /// </summary>
+    internal ProtectedFileStore(string storageDirectory, Func<string, IStoreKeyProtector> createProtector,
+        Func<string, CancellationToken, Task>? beforePublish = null, TimeProvider? timeProvider = null)
+    {
+        ArgumentNullException.ThrowIfNull(createProtector);
         if (string.IsNullOrWhiteSpace(storageDirectory) || !Path.IsPathFullyQualified(storageDirectory))
         {
             throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
@@ -41,6 +51,7 @@ internal sealed class ProtectedFileStore : ITokenStore, ISessionLockProvider
         {
             throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
         }
+        var protector = createProtector(StorageDirectory) ?? throw new ArgumentNullException(nameof(createProtector));
         _files = new SessionRecordFiles(StorageDirectory, beforePublish);
         _locks = new FileSessionLockProvider(StorageDirectory, timeProvider ?? TimeProvider.System,
             () => TimeSpan.FromMilliseconds(Random.Shared.Next(20, 31)), null);
@@ -139,6 +150,12 @@ internal sealed class ProtectedFileStore : ITokenStore, ISessionLockProvider
     /// StorageCorrupt until a write creates a new key.
     /// </summary>
     internal ValueTask DeleteStoreKeyAsync(CancellationToken ct) => _keys.DeleteKeyAsync(ct);
+
+    private static Func<string, IStoreKeyProtector> NotNull(IStoreKeyProtector protector)
+    {
+        ArgumentNullException.ThrowIfNull(protector);
+        return _ => protector;
+    }
 
     private static string FileName(SessionKey key) => key.Value + ".session";
 

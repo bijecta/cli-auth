@@ -60,10 +60,28 @@ HTTP and DI layer, then the first preview.
   `ConstructingOnAnotherOsIsStorageUnavailable` on macOS/Linux; stuck protect/unprotect deadline, lookup outcomes,
   protect failure, and key-id-checked delete on every OS through substitute DPAPI operations. Verified on macOS:
   `net11.0` solution tests (Windows tests skip), both format checks, locked restore, zero-warning Release build, and
-  the Windows library's `IsAotCompatible` build clean. Windows tests await the hosted run.
-- **Next action:** read the hosted Windows run of Task 7 (the `DpapiStoreTests` and `DpapiStoreConformanceTests`
-  tests must show as executed, not skipped), then Task 8 (macOS `KeychainTokenStore`). PR C still carries from the
-  PR B review a stuck-call deadline test for the macOS and Linux protectors and `[DebuggerDisplay]` on their stores.
+  the Windows library's `IsAotCompatible` build clean. Hosted run 47429661872 on `aff6125`: all seven checks passed;
+  the Windows job ran 24 KeyringTests on each of `net10.0` and `net11.0` (2 skipped by design).
+  Task 8 done locally: macOS `KeychainTokenStore` (`[SupportedOSPlatform("macos")]`, throws `StorageUnavailable` on
+  another OS before any validation, `[DebuggerDisplay]` without the path, `ProbeAsync`: `SecKeychainCopyDefault`
+  failing is `NoSession`, no unlocked bit is `Locked`, a failure or the 10 s deadline is `Refused`, another OS is
+  `ServiceMissing`), `KeychainKeyProtector` (generic password: service `Bijecta.CliAuth`, account the key id, label
+  `Bijecta.CliAuth store key`, default access control, no authentication-UI override; `errSecItemNotFound` is not
+  found, any other status unavailable; `errSecDuplicateItem` on add updates; reads under the 60 s
+  `InteractiveReadDeadline`, add/update/delete and the probe under the 10 s deadline, all through an injectable
+  clock and substitute keychain operations), and `SecurityFramework` (`LibraryImport` only, constants read once with
+  `NativeLibrary.GetExport`, every created or copied CF object released). Directory validation now lives only in
+  `ProtectedFileStore` (a protector-factory constructor); `DpapiTokenStore` uses it too, keeping its OS check first.
+  Tests in `KeychainStoreTests.cs`: real-keychain conformance, probe, `ItemIsNamedByServiceAndKeyIdOnly`, and
+  `DeletedItemReadsAsCorruptAndLoginRecovers` on macOS, with every added item recorded and deleted; other-OS refusal
+  on Windows/Linux; stuck read (60 s), save and delete (10 s) and probe deadlines, status mapping, duplicate update,
+  and probe outcomes on every OS. Verified on macOS against the real login keychain: KeyringTests `net11.0` (5
+  consecutive runs, no item left behind), `net11.0` solution tests, both format checks, locked restore, zero-warning
+  Release build, and both platform libraries' `IsAotCompatible` builds clean. `net10.0` and the hosted macOS run
+  pending.
+- **Next action:** read the hosted macOS run of Task 8 (the `KeychainStoreTests` and `KeychainStoreConformanceTests`
+  tests must show as executed, not skipped), then Task 9 (Linux `SecretServiceTokenStore`). PR C still carries from
+  the PR B review a stuck-call deadline test for the Linux protector and `[DebuggerDisplay]` on its store.
 
 ## Rules for every milestone
 
