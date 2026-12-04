@@ -39,6 +39,11 @@ async Task StageAsync(string _, CancellationToken token)
 }
 
 // "plaintext" (the default) is the file store; "protected" is the host OS's protected store.
+if (args.Length is < 1 or > 2 || (args.Length == 2 && args[1] is not ("plaintext" or "protected")))
+{
+    Console.Error.WriteLine("Usage: <directory> [plaintext|protected]");
+    Environment.Exit(1);
+}
 var protectedStore = args is [_, "protected"];
 Func<CancellationToken, ValueTask>? deleteStoreKey = null;
 ITokenStore store;

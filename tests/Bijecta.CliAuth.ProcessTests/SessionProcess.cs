@@ -13,11 +13,12 @@ internal sealed class SessionProcess : IAsyncDisposable
 
     private readonly Process _process;
     private readonly Task<string> _errorOutput;
-    private readonly CancellationTokenSource _deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+    private readonly CancellationTokenSource _deadline;
     private bool _finished;
 
-    private SessionProcess(string directory, string store)
+    private SessionProcess(string directory, string store, CancellationToken parent)
     {
+        _deadline = CancellationTokenSource.CreateLinkedTokenSource(parent);
         _deadline.CancelAfter(TimeSpan.FromSeconds(30));
         // The SDK exports the muxer it is running under; PATH may resolve a host lacking this runtime.
         var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host ? host : "dotnet")
@@ -38,7 +39,22 @@ internal sealed class SessionProcess : IAsyncDisposable
     /// <summary>Starts a child over the plaintext store, or over the host OS's protected store when <paramref name="store"/> is "protected".</summary>
     internal static async Task<SessionProcess> StartAsync(string directory, string store = "plaintext")
     {
-        var child = new SessionProcess(directory, store);
+        var child = new SessionProcess(directory, store, TestContext.Current.CancellationToken);
+        try
+        {
+            Assert.Equal("READY", await child.ReadAsync());
+            return child;
+        }
+        catch { await child.DisposeAsync(); throw; }
+    }
+
+    /// <summary>
+    /// Starts a child bounded only by its own 30-second deadline, not the test's cancellation token, so cleanup (deleting a
+    /// real keyring item) still runs after the test was cancelled or timed out.
+    /// </summary>
+    internal static async Task<SessionProcess> StartForCleanupAsync(string directory, string store)
+    {
+        var child = new SessionProcess(directory, store, CancellationToken.None);
         try
         {
             Assert.Equal("READY", await child.ReadAsync());

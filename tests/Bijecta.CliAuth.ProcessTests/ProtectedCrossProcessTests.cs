@@ -9,7 +9,7 @@ namespace Bijecta.CliAuth.ProcessTests;
 // deleted by children only. This project names only public types (shared internal types exist once per platform assembly).
 public sealed class ProtectedCrossProcessTests
 {
-    private const string Protected = "protected";
+    private const string Protected = ProtectedProbe.ProtectedStore;
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -52,6 +52,8 @@ public sealed class ProtectedCrossProcessTests
                     children.Add(child);
                     Assert.Equal("ENTERED", await child.RunAsync($"login-pause user{index}"));
                 }
+                // All four are paused inside the protocol: nothing so far has created the store key, so the race is real.
+                Assert.False(File.Exists(Path.Combine(location.Path, "store.json")));
                 await Task.WhenAll(children.Select(child => child.SendAsync("resume")));
                 var results = await Task.WhenAll(children.Select(child => child.ReadAsync()));
 
@@ -62,6 +64,8 @@ public sealed class ProtectedCrossProcessTests
                 // Every process finds the one key, so none replaced it and every status decrypts the winner's session.
                 foreach (var child in children) { Assert.Equal($"STATUS Available {subject}", await child.RunAsync("status")); }
                 Assert.Equal(keyId, ReadKeyId(location));
+                // Not detectable here: a loser creating a second keyring item before it is superseded. The test host may not
+                // touch the keyring and a key count needs shared internals, so cleanup deletes only the key store.json names.
                 foreach (var child in children) { await child.ExitAsync(); }
             }
             finally
@@ -88,15 +92,25 @@ public sealed class ProtectedCrossProcessTests
             {
                 // Killed while holding the commit lease with bob's encrypted staging file written but not published.
                 Assert.Equal("STAGED", await crashing.RunAsync("login-stage bob"));
+                Assert.Single(StagingFiles(location));
                 await crashing.KillAsync();
             }
 
             await using var next = await SessionProcess.StartAsync(location.Path, Protected);
+            // Acquiring the lease proves the operating system released the killed process's lock.
             Assert.Equal("STATUS Available alice", await next.RunAsync("status"));
             Assert.Equal("TOKEN synthetic-access-alice", await next.RunAsync("token"));
+            Assert.Single(StagingFiles(location));
+            // The next successful write of this key removes the orphaned staging file.
+            Assert.Equal("LOGGED-IN carol", await next.RunAsync("login carol"));
+            Assert.Empty(StagingFiles(location));
+            Assert.Equal("STATUS Available carol", await next.RunAsync("status"));
             await next.ExitAsync();
         });
     }
+
+    // Staging files are ".<name>.<guid>.tmp"; the lock files and store.json are not.
+    private static string[] StagingFiles(ProcessTestDirectory location) => Directory.GetFiles(location.Path, "*.tmp");
 
     private static string ReadKeyId(ProcessTestDirectory location)
     {
@@ -108,6 +122,7 @@ public sealed class ProtectedCrossProcessTests
 // Skip/fail rule and key cleanup for the protected tests; the same rule as the keyring tests' KeyringTestSupport.
 internal static class ProtectedProbe
 {
+    internal const string ProtectedStore = "protected";
     internal const string RequireKeyringVariable = "CLIAUTH_REQUIRE_KEYRING";
 
     /// <summary>Continues when a child finds the host's keyring usable; otherwise fails when CI requires one, else skips.</summary>
@@ -141,7 +156,8 @@ internal static class ProtectedProbe
     {
         // No store.json means no child created a key.
         if (!File.Exists(Path.Combine(location.Path, "store.json"))) { return; }
-        await using var child = await SessionProcess.StartAsync(location.Path, "protected");
+        // Independent of the test's cancellation token: a cancelled or timed-out test must still delete its keyring item.
+        await using var child = await SessionProcess.StartForCleanupAsync(location.Path, ProtectedStore);
         Assert.Equal("KEY-DELETED", await child.RunAsync("delete-key"));
         await child.ExitAsync();
     }
