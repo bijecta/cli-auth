@@ -115,9 +115,32 @@ HTTP and DI layer, then the first preview.
   skips the tests without a keyring, or fails them under `CLIAUTH_REQUIRE_KEYRING=1`, which the CI test steps set.
   Verified on macOS against the real login keychain: the three tests failed first, then passed ten consecutive runs;
   the full ProcessTests project passed (13 tests); no `Bijecta.CliAuth` keychain item was left behind. Windows and
-  Linux cross-process runs await the hosted run.
-- **Next action:** read the hosted run of Task 10 (`ProtectedCrossProcessTests` must show as executed, not skipped,
-  on Windows, macOS, and Linux), then Task 11 (sample, AOT smoke, and docs).
+  Linux cross-process runs await the hosted run (below).
+  Hosted run 47436244034 on `2572cf2`: 7/7 passed; ProcessTests ran 13 tests with none skipped on Windows, Ubuntu,
+  and macOS for both `net10.0` and `net11.0`, including the protected cross-process tests against DPAPI, libsecret,
+  and the keychain.
+  Task 11 done locally: the sample's persistent commands take `--storage protected` (default) or `plaintext`; the
+  sample itself picks `DpapiTokenStore`, `KeychainTokenStore`, or `SecretServiceTokenStore` by `OperatingSystem`
+  (any other OS with protected is `InvalidConfiguration`), and profiles use `PersistenceMode.Protected` or
+  `Plaintext` to match; `probe` prints `{"availability":"<value>"}` through the source-generated JSON context, always
+  for the host OS's protected store (exit 5 with a hint toward `--storage plaintext` when not `Available`), and
+  `StorageUnavailable` errors point to it. The AOT smoke moved to `.github/scripts/aot-smoke.sh`: plaintext checks
+  with `--storage plaintext`, then `probe` Available, `list`/`status` None, `token` exit 3, a garbage `.session`
+  record read as `StorageCorrupt`, and `logout`; it fails if the protected run leaves `store.json` or `store.key`
+  (it never writes a key). The `native-aot` job (names unchanged) now sets up the keychain on macOS and
+  gnome-keyring under `dbus-run-session` on Linux, like the build job. Docs: new
+  [protected storage guide](usage/protected-storage.md) (store per OS, probe, macOS signing and dialog, Linux
+  default-alias and non-atomic locked-check limits, key loss, manual recovery from a malformed entry, moving from
+  plaintext), the protected record and `store.json` layout in the
+  [file format](usage/session-file-format.md), and README, ARCHITECTURE, and `Shared.Storage` README updates;
+  `KeychainTokenStore.ProbeAsync`'s XML doc now says `NoSession` also covers a keychain that cannot report its status.
+  Verified on macOS: the smoke script failed against the old sample (no `--storage`), then passed against the
+  `osx-arm64` Native AOT publish (plaintext and protected, probe `Available`), and `security find-generic-password -s
+  Bijecta.CliAuth` exited 44 afterwards (no keychain item); no lock-file changes. Windows and Linux smoke runs await
+  the hosted run.
+  Milestone 3 closes when PR #18's final hosted run passes; it is not ticked yet.
+- **Next action:** read the hosted run of Task 11 on PR #18 (the three `native-aot` jobs must run the protected smoke
+  with probe `Available`), then the whole-branch review of PR #18, then merge.
 
 ## Rules for every milestone
 

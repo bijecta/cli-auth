@@ -1,7 +1,8 @@
 # Compact JSON session format
 
-The first storage slice implements `StoredSession` to/from compact UTF-8 JSON in
-`Bijecta.CliAuth.Storage.File`. Core owns the contracts and the in-memory store;
+The plaintext store implements `StoredSession` to/from compact UTF-8 JSON in
+`Bijecta.CliAuth.Storage.File`; protected stores encrypt the same JSON (see
+[Protected record format](#protected-record-format)). Core owns the contracts and the in-memory store;
 this package owns file-format details. `CliAuthenticator` will continue to accept
 an `ITokenStore` supplied by the host.
 
@@ -146,6 +147,39 @@ StorageCorrupt error without raw parsing exceptions or credential-bearing detail
 An oversized in-memory session cannot be serialized and returns InvalidRequest.
 The serializer neither repairs nor rewrites corrupt data.
 
+## Protected record format
+
+Protected stores ([ADR 0011](../decisions/0011-protected-storage.md), [usage](protected-storage.md))
+write the same session JSON, encrypted, to `<sessionKey>.session`. Plaintext stores keep
+`<sessionKey>.json`, so the two never read each other's records. Lease files (`<sessionKey>.lock`)
+are shared.
+
+| Offset | Size | Content |
+|---|---|---|
+| 0 | 4 | magic `BCAP` |
+| 4 | 1 | format version, `1` |
+| 5 | 12 | random nonce, fresh for every write |
+| 17 | n | AES-256-GCM ciphertext of the session JSON above |
+| 17 + n | 16 | GCM tag |
+
+The associated data, concatenated without separators, is: the UTF-8 domain string
+`Bijecta.CliAuth.Protected/v1`, the version byte, the key id as 16 bytes (big-endian), and the UTF-8
+session key. A record copied to another session's file name, or to another store, fails
+authentication. The 1 MiB read bound covers the whole file, so the session JSON may be at most 1 MiB
+minus 33 bytes (header and tag); a larger session is `InvalidRequest`. A record that fails
+authentication, or is encrypted under another key, reads as `StorageCorrupt`.
+
+Each protected storage directory also holds `store.json`, unencrypted and private:
+
+```json
+{"format":1,"keyId":"0123456789abcdef0123456789abcdef"}
+```
+
+`keyId` is 32 lowercase hex characters (a random 128-bit id). It names the key in the OS keyring
+(service `Bijecta.CliAuth`), so the name reveals no user, profile, or path. Any other format number
+or extra property reads as `StorageCorrupt` and is never replaced. On Windows the key is the file
+`store.key` instead: the 16-byte key id followed by the DPAPI-protected key blob.
+
 ## Current verification
 
 Storage tests cover full-session round trips, exact issuer/credential preservation,
@@ -164,5 +198,7 @@ implicit .NET locking in subprocesses. Controlled-time tests verify deadlines an
 retry behavior. Protection tests cover group/world-writable directories, session
 files with broad modes, symlinked session/lock files and directories, Windows ACLs,
 network-mount detection, and orphan cleanup after writes. They run in the existing
-Ubuntu/Windows/macOS hosted matrix. Full power-loss durability and encryption remain
-outside these tests.
+Ubuntu/Windows/macOS hosted matrix. Full power-loss durability remains outside these
+tests. The protected format has its own tests (round trip, tampering, wrong key, wrong session
+key, truncation, oversize, nonce uniqueness), and the protected stores run the same conformance
+suite against their real keyrings on each OS; see the [protected storage guide](protected-storage.md).

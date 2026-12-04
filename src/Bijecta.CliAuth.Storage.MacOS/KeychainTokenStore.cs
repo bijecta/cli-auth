@@ -56,8 +56,8 @@ public sealed class KeychainTokenStore : ITokenStore, ISessionLockProvider
 
     /// <summary>
     /// Reports whether the default keychain is usable: Available when it exists and is unlocked, Locked when it is
-    /// locked, NoSession without one, ServiceMissing on another OS, and Refused on any other failure or after the
-    /// keyring deadline. Reads and writes no session or key, never prompts.
+    /// locked, NoSession without one or when it cannot report its status, ServiceMissing on another OS, and Refused on
+    /// any other failure or after the keyring deadline. Reads and writes no session or key, never prompts.
     /// </summary>
     public static ValueTask<ProtectedStoreAvailability> ProbeAsync(CancellationToken ct = default)
     {

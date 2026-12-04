@@ -107,26 +107,31 @@ jobs:
           done
       - name: Publish the sample with Native AOT
         run: dotnet publish samples/Bijecta.CliAuth.Sample.Cli/Bijecta.CliAuth.Sample.Cli.csproj --configuration Release --runtime ${{ matrix.rid }} --framework net11.0 -p:PublishAot=true --output artifacts/aot
-      # Exercises native locking, private-directory creation, record reads, and JSON output offline.
-      - name: Smoke-test the native binary
+      # The smoke runs against the host OS's protected store, so this job prepares the same keyring as the build job.
+      # Windows needs no setup: DPAPI works for the runner user.
+      - name: Create and unlock a macOS keychain
+        if: runner.os == 'macOS'
         run: |
-          set -euo pipefail
-          exe=artifacts/aot/bijecta-auth
-          dir="$(cygpath -m "$RUNNER_TEMP" 2> /dev/null || echo "$RUNNER_TEMP")/aot-store"
-          args=(--issuer https://login.example.test/realms/demo --client-id sample-cli --storage-dir "$dir")
-          expect() { local pattern=$1; shift; local out; out=$("$exe" "$@" "${args[@]}"); echo "$out"; grep -qF "$pattern" <<< "$out"; }
-          expect '"profile":"personal","status":{"kind":"None"}' list --profile work --profile personal
-          expect '"kind":"None"' status --profile work
-          # Token acquisition without a session must fail with ReauthenticationRequired (exit code 3).
-          set +e; "$exe" token --profile work "${args[@]}" 2> "$dir/../token.err"; code=$?; set -e
-          cat "$dir/../token.err"
-          [ "$code" -eq 3 ] && grep -qF '"errorCode":"ReauthenticationRequired"' "$dir/../token.err"
-          key=$(basename "$(ls "$dir"/*.lock | head -n 1)" .lock)
-          (umask 077; printf '{"broken' > "$dir/$key.json")
-          expect '"error":"StorageCorrupt"' list --profile work --profile personal
-          expect '"localSessionRemoved":true' logout --profile work
-          expect '"localSessionRemoved":true' logout --profile personal
-          if compgen -G "$dir/*.json" > /dev/null; then echo "Session records remain after logout."; exit 1; fi
+          security create-keychain -p ci bijecta-ci.keychain
+          security list-keychains -d user -s bijecta-ci.keychain $(security list-keychains -d user | tr -d '"')
+          security default-keychain -s bijecta-ci.keychain
+          security unlock-keychain -p ci bijecta-ci.keychain
+          security set-keychain-settings bijecta-ci.keychain
+      - name: Install the Linux Secret Service
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gnome-keyring libsecret-1-0 dbus-x11
+      # Exercises native locking, private-directory creation, record reads, and JSON output offline, against plaintext
+      # and then protected storage. The protected checks never write a key (the script fails if one appears).
+      - name: Smoke-test the native binary (Linux)
+        if: runner.os == 'Linux'
+        run: >-
+          dbus-run-session -- bash -c 'echo -n ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null &&
+          bash .github/scripts/aot-smoke.sh artifacts/aot/bijecta-auth'
+      - name: Smoke-test the native binary (macOS and Windows)
+        if: runner.os != 'Linux'
+        run: bash .github/scripts/aot-smoke.sh artifacts/aot/bijecta-auth
 
   browser-integration:
     name: Keycloak browser and device integration (Linux)
