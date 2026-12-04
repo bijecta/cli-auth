@@ -80,6 +80,8 @@ internal sealed class StoreKeyManager(SessionRecordFiles files, FileSessionLockP
             // The protector gets its own copy, so nothing it does to the array can change the cached key.
             var toSave = created.Key.ToArray();
             await CallProtectorAsync(() => protector.SaveAsync(created.KeyId, toSave, ct)).ConfigureAwait(false);
+            // Cleared only after a completed save: an abandoned save may still be reading the copy.
+            CryptographicOperations.ZeroMemory(toSave);
             _cached = created;
 
             if (oldKeyId is Guid replaced && replaced != created.KeyId)
@@ -133,6 +135,7 @@ internal sealed class StoreKeyManager(SessionRecordFiles files, FileSessionLockP
                 return found;
             case KeyLookupStatus.Found:
                 // Present but bad: corrupt, never treated as missing, so the key is never replaced.
+                if (lookup.Key is { } bad) { CryptographicOperations.ZeroMemory(bad); }
                 throw new CliAuthException(AuthErrorCode.StorageCorrupt);
             case KeyLookupStatus.NotFound:
                 return null;

@@ -51,6 +51,12 @@ internal sealed class FakeKeyProtector : IStoreKeyProtector
         }
     }
 
+    /// <summary>The arrays loads have returned so far (only with <see cref="ZeroesBuffers"/>).</summary>
+    internal IReadOnlyList<byte[]> ReturnedKeys
+    {
+        get { lock (_gate) { return [.. _returned]; } }
+    }
+
     internal void FailNextSave() => Volatile.Write(ref _failNextSave, 1);
 
     internal IReadOnlyList<(string Operation, Guid KeyId)> Log { get { lock (_gate) { return [.. _log]; } } }

@@ -190,6 +190,7 @@ public sealed class ProtectedFileStoreTests
         await AssertErrorAsync(AuthErrorCode.StorageCorrupt, store, Key);
         var error = await Assert.ThrowsAsync<CliAuthException>(async () => await store.WriteAsync(Key, Session(2), Ct));
         Assert.Equal(AuthErrorCode.StorageCorrupt, error.ErrorCode);
+        Assert.Null(error.InnerException);
 
         // Neither the key nor the record is replaced; recovery is manual.
         Assert.Equal(keyId, Assert.Single(keyring.Keys).Key);
@@ -230,6 +231,7 @@ public sealed class ProtectedFileStoreTests
             var busy = await Assert.ThrowsAsync<CliAuthException>(async () =>
                 await protectedStore.AcquireAsync(Key, TimeSpan.FromMilliseconds(100), Ct));
             Assert.Equal(AuthErrorCode.SessionBusy, busy.ErrorCode);
+            Assert.Null(busy.InnerException);
         }
     }
 
@@ -282,6 +284,7 @@ public sealed class ProtectedFileStoreTests
         var error = await Assert.ThrowsAsync<CliAuthException>(async () =>
             await store.WriteAsync(Key, Session(access: new string('x', Limit - overhead + 1)), Ct));
         Assert.Equal(AuthErrorCode.InvalidRequest, error.ErrorCode);
+        Assert.Null(error.InnerException);
         Assert.Equal(record, await System.IO.File.ReadAllBytesAsync(location.RecordPath(Key), Ct));
 
         // A record file over the bound is corrupt, without reading it into memory or asking for the key.
@@ -378,6 +381,7 @@ public sealed class ProtectedFileStoreTests
     {
         var error = await Assert.ThrowsAsync<CliAuthException>(async () => await store.ReadAsync(key, Ct));
         Assert.Equal(expected, error.ErrorCode);
+        Assert.Null(error.InnerException);
     }
 
     private sealed class TestDirectory : IDisposable

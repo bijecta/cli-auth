@@ -25,6 +25,7 @@ internal static class KeyringCall
     {
         ArgumentNullException.ThrowIfNull(call);
         ArgumentNullException.ThrowIfNull(time);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(deadline, TimeSpan.Zero);
         ct.ThrowIfCancellationRequested();
 
         // Disposed only once the call has finished, because an abandoned call may still use its token.

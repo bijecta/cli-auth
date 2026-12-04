@@ -80,6 +80,17 @@ public sealed class KeyringCallTests
         Assert.Same(thrown, error);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task NonPositiveDeadlineIsAProgrammingError(int seconds)
+    {
+        var invoked = false;
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            KeyringCall.RunAsync(_ => invoked = true, TimeSpan.FromSeconds(seconds), new FakeTimeProvider(), Ct));
+        Assert.False(invoked);
+    }
+
     // Blocks a pool thread like a stuck native call, but never longer than the test's own wait.
     private static int BlockUntilCancelled(CancellationToken token, TaskCompletionSource cancelled)
     {

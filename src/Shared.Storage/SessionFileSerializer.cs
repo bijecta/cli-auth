@@ -64,7 +64,7 @@ internal static class SessionFileSerializer
         }
         finally
         {
-            // Token bytes must not linger in the discarded buffer.
+            // Best effort: clears the final buffer. Buffers outgrown by the stream and the token strings are not cleared.
             CryptographicOperations.ZeroMemory(stream.GetBuffer());
         }
     }

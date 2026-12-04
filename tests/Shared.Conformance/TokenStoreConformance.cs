@@ -109,6 +109,7 @@ public abstract class TokenStoreConformance
         var error = await Assert.ThrowsAsync<CliAuthException>(async () =>
             await locks.AcquireAsync(Key, TimeSpan.FromMilliseconds(100), Ct));
         Assert.Equal(AuthErrorCode.SessionBusy, error.ErrorCode);
+        Assert.Null(error.InnerException);
     }
 
     [Fact]
@@ -119,6 +120,7 @@ public abstract class TokenStoreConformance
         await PrivateTestFiles.WriteAsync(System.IO.Path.Combine(location.Path, RecordFileName(Key)), "{\"broken", Ct);
         var error = await Assert.ThrowsAsync<CliAuthException>(async () => await store.ReadAsync(Key, Ct));
         Assert.Equal(AuthErrorCode.StorageCorrupt, error.ErrorCode);
+        Assert.Null(error.InnerException);
     }
 
     [Fact]
@@ -136,6 +138,7 @@ public abstract class TokenStoreConformance
             UnixFileMode.UserExecute | UnixFileMode.GroupWrite);
         var error = await Assert.ThrowsAsync<CliAuthException>(async () => await store.ReadAsync(Key, Ct));
         Assert.Equal(AuthErrorCode.StorageInsecure, error.ErrorCode);
+        Assert.Null(error.InnerException);
     }
 
     private sealed class ConformanceDirectory : IDisposable

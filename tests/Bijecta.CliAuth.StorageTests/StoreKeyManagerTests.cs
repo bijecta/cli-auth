@@ -365,6 +365,20 @@ public sealed class StoreKeyManagerTests
         }
     }
 
+    [Fact]
+    public async Task WrongSizeKeyBufferIsClearedBeforeReportingCorrupt()
+    {
+        using var directory = new TestDirectory();
+        var fake = new FakeKeyProtector { ZeroesBuffers = true };
+        var original = await NewManager(directory.Path, fake).GetOrCreateForWriteAsync(Ct);
+        fake.Put(original.KeyId, [1, 2, 3, 4, 5]);
+
+        await Assert.ThrowsAsync<CliAuthException>(() => NewManager(directory.Path, fake).GetForReadAsync(Ct).AsTask());
+
+        var returned = Assert.Single(fake.ReturnedKeys, key => key.Length == 5);
+        Assert.All(returned, value => Assert.Equal(0, value));
+    }
+
     private static void AssertStorageUnavailable(CliAuthException error)
     {
         Assert.Equal(AuthErrorCode.StorageUnavailable, error.ErrorCode);
