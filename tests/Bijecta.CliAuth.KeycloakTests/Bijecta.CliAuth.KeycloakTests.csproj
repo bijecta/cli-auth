@@ -10,6 +10,7 @@
     <PackageReference Include="Testcontainers.Keycloak" PrivateAssets="all" />
     <Using Include="Xunit" />
     <ProjectReference Include="../../src/Bijecta.CliAuth.Core/Bijecta.CliAuth.Core.csproj" />
+    <Compile Include="../Shared.Browser/*.cs" LinkBase="Shared" />
     <Content Include="../../samples/keycloak/realm.template.json" Link="Fixtures/realm.template.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

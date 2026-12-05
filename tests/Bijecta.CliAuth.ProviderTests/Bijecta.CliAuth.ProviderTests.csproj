@@ -14,5 +14,6 @@
     <!-- Hosted providers rate-limit logins and share one test user per tenant, so scenarios run one at a time. -->
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Bijecta.CliAuth.Core/Bijecta.CliAuth.Core.csproj" />
+    <Compile Include="../Shared.Browser/*.cs" LinkBase="Shared" />
   </ItemGroup>
 </Project>
