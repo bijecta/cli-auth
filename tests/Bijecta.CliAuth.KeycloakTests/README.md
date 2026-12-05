@@ -75,7 +75,9 @@ The fixture closes browser contexts, the shared browser/driver, and the containe
 Testcontainers' resource reaper remains enabled as a cleanup backstop. Test and
 startup deadlines bound failures. No traces, screenshots, saved authentication
 state, or raw Playwright call logs are emitted because they can contain credentials
-or authorization/callback URLs. Failures report the browser stage. Container startup
+or authorization/callback URLs. Failures report the browser stage and, for the
+loopback callback, a URL-free trace: whether the callback request was sent, its HTTP
+status or `net::` error, and a page category. Container startup
 failures can report bounded startup-only logs with both generated passwords redacted.
 
 ## CI and solution separation

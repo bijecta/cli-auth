@@ -41,6 +41,12 @@ HTTP and DI layer, then the first preview.
   final hosted run is recorded in its merge commit.
 - Active: milestone 4 (login ergonomics). Its task-by-task plan will be internal, in the
   parent workspace, outside Git.
+- In review (branch `ci/browser-callback-flake`): the Linux integration job failed twice on PR #18 (runs
+  47431749792 and 47438109464) with `BrowserUnavailable` at the test browsers' "loopback callback" stage, which used
+  a 15 s or 20 s Playwright page default. The test browsers now wait 45 s for the callback page (Core allows 180 s)
+  and print a URL-free callback trace on failure. Stress runs of the job (80 jobs, one round under CPU and disk load)
+  did not reproduce it. If it recurs, the trace says whether the callback was never sent, unanswered, or failed in
+  Chromium.
 - **Next action:** after PR #18 merges, settle milestone 4's "decide first" item with the
   maintainer: several accounts per profile with switching (`gh auth switch`,
   `az account set`), or one account per profile. Record the choice by extending the ADR

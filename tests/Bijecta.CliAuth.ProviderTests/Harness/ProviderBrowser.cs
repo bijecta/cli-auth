@@ -1,4 +1,5 @@
 using Bijecta.CliAuth.Core;
+using Bijecta.CliAuth.TestSupport;
 using Microsoft.Playwright;
 
 namespace Bijecta.CliAuth.ProviderTests.Harness;
@@ -12,6 +13,7 @@ internal sealed class ProviderBrowser : ISystemBrowser, IAsyncDisposable
     private readonly ILoginPage _loginPage;
     private readonly ProviderSettings _settings;
     private readonly BrowserStage _stage = new();
+    private readonly CallbackTrace _trace;
 
     private ProviderBrowser(IBrowserContext context, IPage page, ILoginPage loginPage, ProviderSettings settings)
     {
@@ -19,6 +21,7 @@ internal sealed class ProviderBrowser : ISystemBrowser, IAsyncDisposable
         _page = page;
         _loginPage = loginPage;
         _settings = settings;
+        _trace = new CallbackTrace(page);
         Configure(page);
     }
 
@@ -50,12 +53,13 @@ internal sealed class ProviderBrowser : ISystemBrowser, IAsyncDisposable
             await _loginPage.CompleteAuthorizationAsync(_page, Interaction, _settings, _stage, cancellationToken);
             _stage.Current = "loopback callback";
             await _page.GetByText(CallbackText, new() { Exact = true })
-                .WaitForAsync(new() { State = WaitForSelectorState.Visible }).WaitAsync(cancellationToken);
+                .WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = CallbackTrace.CallbackWaitMilliseconds }).WaitAsync(cancellationToken);
             _stage.Current = "callback received";
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-        catch
+        catch (Exception error)
         {
+            _stage.Current = $"{_stage.Current} ({_trace.Describe(_page, error)})";
             // Playwright's call logs can contain authorization or callback URLs and typed values.
             throw new InvalidOperationException($"{provider} browser automation failed during {_stage.Current}.");
         }
