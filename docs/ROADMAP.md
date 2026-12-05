@@ -250,9 +250,11 @@ DPAPI with a damaged blob and a foreign master-key GUID, locked-keychain seams, 
 outcomes, malformed `store.key`, still-pending deadline checks) and doc corrections.
 Verified on macOS (`net11.0` solution tests against the real login keychain, no
 `Bijecta.CliAuth` item left behind, both format checks, locked restore, zero-warning
-Release build, the three platform libraries' `IsAotCompatible` builds); the Windows and
-Linux parts of that change are verified by PR #18's final hosted run, recorded in the
-merge commit.
+Release build, the three platform libraries' `IsAotCompatible` builds). Hosted run
+47499243588 on `4333430` passed all seven checks: on Windows the real-DPAPI test with a
+damaged blob and a foreign master-key GUID ran and passed on both targets, and on Linux
+the no-session-bus probe test ran and passed. PR #18's final hosted run is recorded in
+the merge commit.
 
 ### 4. Login ergonomics
 
