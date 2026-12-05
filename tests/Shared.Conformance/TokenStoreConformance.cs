@@ -117,7 +117,13 @@ public abstract class TokenStoreConformance
     {
         using var location = new ConformanceDirectory();
         var (store, _) = await CreateStoreAsync(location.Path);
-        await PrivateTestFiles.WriteAsync(System.IO.Path.Combine(location.Path, RecordFileName(Key)), "{\"broken", Ct);
+        await store.WriteAsync(Key, Session(), Ct);
+        // Overwrite the record in place: no file or directory is created, and its permissions or ACL are kept.
+        var options = new FileStreamOptions { Mode = FileMode.Truncate, Access = FileAccess.Write };
+        await using (var stream = new FileStream(System.IO.Path.Combine(location.Path, RecordFileName(Key)), options))
+        {
+            await stream.WriteAsync("{\"broken"u8.ToArray(), Ct);
+        }
         var error = await Assert.ThrowsAsync<CliAuthException>(async () => await store.ReadAsync(Key, Ct));
         Assert.Equal(AuthErrorCode.StorageCorrupt, error.ErrorCode);
         Assert.Null(error.InnerException);

@@ -6,5 +6,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Bijecta.CliAuth.Core/Bijecta.CliAuth.Core.csproj" />
     <ProjectReference Include="../../src/Bijecta.CliAuth.Storage.File/Bijecta.CliAuth.Storage.File.csproj" />
+    <ProjectReference Include="../../src/Bijecta.CliAuth.Storage.Windows/Bijecta.CliAuth.Storage.Windows.csproj" />
+    <ProjectReference Include="../../src/Bijecta.CliAuth.Storage.MacOS/Bijecta.CliAuth.Storage.MacOS.csproj" />
+    <ProjectReference Include="../../src/Bijecta.CliAuth.Storage.Linux/Bijecta.CliAuth.Storage.Linux.csproj" />
   </ItemGroup>
 </Project>

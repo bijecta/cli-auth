@@ -2,8 +2,11 @@ using System.CommandLine;
 using Bijecta.CliAuth.Core;
 using Bijecta.CliAuth.Sample.Cli;
 using Bijecta.CliAuth.Storage.File;
+using Bijecta.CliAuth.Storage.Linux;
+using Bijecta.CliAuth.Storage.MacOS;
+using Bijecta.CliAuth.Storage.Windows;
 
-var root = new RootCommand("Bijecta.CliAuth development sample. Storage is explicitly selected: process memory for demo, plaintext files for the persistent commands.");
+var root = new RootCommand("Bijecta.CliAuth development sample. Storage is explicitly selected: process memory for demo; for the persistent commands, the OS-protected store by default or plaintext files with --storage plaintext.");
 var issuer = new Option<string>("--issuer") { Required = true, Description = "Exact OIDC issuer." };
 var clientId = new Option<string>("--client-id") { Required = true, Description = "Registered native public client ID." };
 var scopes = new Option<string[]>("--scope") { Description = "Repeat for each requested scope; openid is always included." };
@@ -13,8 +16,15 @@ var flow = new Option<string>("--flow") { DefaultValueFactory = _ => "browser", 
 var storageDir = new Option<string>("--storage-dir")
 {
     Required = true,
-    Description = "Absolute directory for plaintext session files. Tokens are stored unencrypted."
+    Description = "Absolute directory for session files (encrypted with --storage protected, unencrypted with --storage plaintext)."
 };
+var storage = new Option<string>("--storage")
+{
+    DefaultValueFactory = _ => "protected",
+    Description = "Session storage: protected (default; Windows DPAPI, macOS Keychain, or Linux Secret Service key) or plaintext (unencrypted files)."
+};
+// Any other value is a parse error before a command runs.
+storage.AcceptOnlyFromAmong("protected", "plaintext");
 var profiles = new Option<string[]>("--profile")
 {
     DefaultValueFactory = _ => ["default"],
@@ -46,14 +56,25 @@ LoginOptions Options(ParseResult parse) => parse.GetValue(flow) switch
     _ => throw new CliAuthException(AuthErrorCode.InvalidConfiguration)
 };
 
-// Explicit plaintext selection on both sides: the profiles require Plaintext and the store declares it.
+// Explicit selection on both sides: the profiles require the persistence mode and the store declares it. The sample
+// itself picks the protected store for the host OS; the library never selects a backend, and nothing falls back to
+// plaintext.
 (CliAuthenticator Auth, string Profile) Persistent(ParseResult parse, bool single = true)
 {
     var names = parse.GetValue(profiles)!;
     if (single && names.Length != 1) { throw new CliAuthException(AuthErrorCode.InvalidConfiguration); }
-    var configured = names.Select(name => Profile(parse, name, PersistenceMode.Plaintext)).ToArray();
-    return (new CliAuthenticator(configured, new FileTokenStore(parse.GetValue(storageDir)!)), names[0]);
+    var directory = parse.GetValue(storageDir)!;
+    var (persistence, store) = parse.GetValue(storage) switch
+    {
+        "protected" => (PersistenceMode.Protected, ProtectedStore(directory)),
+        "plaintext" => (PersistenceMode.Plaintext, (ITokenStore)new FileTokenStore(directory)),
+        _ => throw new CliAuthException(AuthErrorCode.InvalidConfiguration) // Unreachable: the parser rejects others.
+    };
+    var configured = names.Select(name => Profile(parse, name, persistence)).ToArray();
+    return (new CliAuthenticator(configured, store), names[0]);
 }
+
+bool Plaintext(ParseResult parse) => parse.GetValue(storage) == "plaintext";
 
 void Add(Command command, params Option[] options)
 {
@@ -82,13 +103,13 @@ demo.SetAction((parse, cancellationToken) => Run(async () =>
     return 0;
 }, cancellationToken));
 
-var login = new Command("login", "Log in and persist the session in plaintext files for later commands.");
-Add(login, flow, storageDir, profiles, issuer, clientId, scopes, port, allowHttp);
+var login = new Command("login", "Log in and persist the session for later commands, in protected storage unless --storage plaintext is given.");
+Add(login, flow, storage, storageDir, profiles, issuer, clientId, scopes, port, allowHttp);
 login.SetAction((parse, cancellationToken) => Run(async () =>
 {
     var (auth, profile) = Persistent(parse);
     var options = Options(parse);
-    Console.WriteLine("Warning: tokens will be stored unencrypted in the storage directory.");
+    if (Plaintext(parse)) { Console.WriteLine("Warning: tokens will be stored unencrypted in the storage directory."); }
     if (options.Flow == LoginFlow.Browser) { Console.WriteLine("Opening your browser."); }
     var result = await auth.LoginAsync(profile, options, cancellationToken);
     SampleOutput.Print(new(Action: "login", Profile: profile, Persistence: result.Persistence, Subject: result.Subject,
@@ -97,7 +118,7 @@ login.SetAction((parse, cancellationToken) => Run(async () =>
 }, cancellationToken));
 
 var status = new Command("status", "Show one profile's stored session without network access.");
-Add(status, storageDir, profiles, issuer, clientId, scopes, port, allowHttp);
+Add(status, storage, storageDir, profiles, issuer, clientId, scopes, port, allowHttp);
 status.SetAction((parse, cancellationToken) => Run(async () =>
 {
     var (auth, profile) = Persistent(parse);
@@ -107,7 +128,7 @@ status.SetAction((parse, cancellationToken) => Run(async () =>
 }, cancellationToken));
 
 var token = new Command("token", "Acquire an access token, refreshing it silently when near expiry; prints its expiry and scopes, never the token.");
-Add(token, storageDir, profiles, issuer, clientId, scopes, port, allowHttp);
+Add(token, storage, storageDir, profiles, issuer, clientId, scopes, port, allowHttp);
 token.SetAction((parse, cancellationToken) => Run(async () =>
 {
     var (auth, profile) = Persistent(parse);
@@ -117,7 +138,7 @@ token.SetAction((parse, cancellationToken) => Run(async () =>
 }, cancellationToken));
 
 var list = new Command("list", "List every given profile and whether it has a stored session.");
-Add(list, storageDir, profiles, issuer, clientId, scopes, port, allowHttp);
+Add(list, storage, storageDir, profiles, issuer, clientId, scopes, port, allowHttp);
 list.SetAction((parse, cancellationToken) => Run(async () =>
 {
     var (auth, _) = Persistent(parse, single: false);
@@ -131,7 +152,7 @@ list.SetAction((parse, cancellationToken) => Run(async () =>
 }, cancellationToken));
 
 var logout = new Command("logout", "Remove one profile's stored session, including a corrupt or newer-version one.");
-Add(logout, storageDir, profiles, issuer, clientId, scopes, port, allowHttp);
+Add(logout, storage, storageDir, profiles, issuer, clientId, scopes, port, allowHttp);
 logout.SetAction((parse, cancellationToken) => Run(async () =>
 {
     var (auth, profile) = Persistent(parse);
@@ -141,7 +162,34 @@ logout.SetAction((parse, cancellationToken) => Run(async () =>
     return 0;
 }, cancellationToken));
 
+var probe = new Command("probe", "Report whether this OS's protected store is usable; reads and writes no session or key. Unaffected by --storage.");
+Add(probe);
+probe.SetAction((_, cancellationToken) => Run(async () =>
+{
+    var availability = await ProbeProtectedStore(cancellationToken);
+    SampleOutput.Print(new(Availability: availability));
+    if (availability == ProtectedStoreAvailability.Available) { return 0; }
+    Console.Error.WriteLine("The protected store is not usable here. Fix the keyring, or pass --storage plaintext to store tokens unencrypted.");
+    return 5;
+}, cancellationToken));
+
 return await root.Parse(args).InvokeAsync();
+
+static ITokenStore ProtectedStore(string directory)
+{
+    if (OperatingSystem.IsWindows()) { return new DpapiTokenStore(directory); }
+    if (OperatingSystem.IsMacOS()) { return new KeychainTokenStore(directory); }
+    if (OperatingSystem.IsLinux()) { return new SecretServiceTokenStore(directory); }
+    throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
+}
+
+static ValueTask<ProtectedStoreAvailability> ProbeProtectedStore(CancellationToken cancellationToken)
+{
+    if (OperatingSystem.IsWindows()) { return DpapiTokenStore.ProbeAsync(cancellationToken); }
+    if (OperatingSystem.IsMacOS()) { return KeychainTokenStore.ProbeAsync(cancellationToken); }
+    if (OperatingSystem.IsLinux()) { return SecretServiceTokenStore.ProbeAsync(cancellationToken); }
+    return ValueTask.FromResult(ProtectedStoreAvailability.ServiceMissing);
+}
 
 static async Task<int> Run(Func<Task<int>> action, CancellationToken cancellationToken)
 {
@@ -168,6 +216,10 @@ static async Task<int> Run(Func<Task<int>> action, CancellationToken cancellatio
         else if (error.ErrorCode is AuthErrorCode.ReauthenticationRequired)
         {
             Console.Error.WriteLine("No usable session: run login.");
+        }
+        else if (error.ErrorCode is AuthErrorCode.StorageUnavailable)
+        {
+            Console.Error.WriteLine("The storage is unavailable. Run probe to see why, or pass --storage plaintext to store tokens unencrypted.");
         }
         else if (error.ErrorCode is AuthErrorCode.StorageInsecure)
         {

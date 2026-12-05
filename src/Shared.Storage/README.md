@@ -20,7 +20,15 @@ Contents (namespace `Bijecta.CliAuth.Storage.Internal`):
   - `StoreKeyManager`: `store.json` and the rules for when a key is created or replaced.
   - `ProtectedFileStore`: the platform-neutral encrypted store the public platform stores wrap.
 
+The public stores built on this code are `FileTokenStore` (plaintext) and the protected
+`DpapiTokenStore`, `KeychainTokenStore`, and `SecretServiceTokenStore`; see the
+[protected storage guide](../../docs/usage/protected-storage.md) for how a host chooses one.
+Each protected store adds only a native key protector and a thin public class. A key
+lookup has three outcomes (found, definitively not found, unavailable); unavailable never
+creates or replaces a key.
+
 `Bijecta.CliAuth.StorageTests` references only the File package and is where shared code is
-tested; `tests/Shared.Conformance` holds the store conformance suite every store runs.
+tested; `tests/Shared.Conformance` holds the store conformance suite every store runs, and
+`tests/Bijecta.CliAuth.KeyringTests` runs it against each OS's real keyring.
 Design: [ADR 0011](../../docs/decisions/0011-protected-storage.md) and
 [ADR 0008](../../docs/decisions/0008-plaintext-persistence-integration.md).

@@ -94,7 +94,8 @@ The plaintext store's file names, format, and behaviour do not change; its exist
   beyond that is `SessionBusy`.
 - Every key lookup has three outcomes: **found**, **definitively not found**, or **unavailable**.
   Not found means the OS said so (`errSecItemNotFound`; a libsecret lookup returning no secret and no
-  error; no `store.key` on Windows). Locked, refused, no session bus, a missing library, a timeout, or any
+  error; on Windows no `store.key`, or DPAPI rejecting its blob as invalid or as another user's or
+  machine's: `ERROR_INVALID_DATA`, `NTE_BAD_DATA`, `NTE_BAD_KEY_STATE`). Locked, refused, no session bus, a missing library, a timeout, or any
   other failure is unavailable.
 - A new key and key id are created, under the store-wide lease, only when `store.json` is missing or
   unreadable, or its key is definitively not found (keyring reset, new machine, copied directory).
@@ -124,11 +125,16 @@ The plaintext store's file names, format, and behaviour do not change; its exist
   with a stable identity keeps silent access across updates. An unsigned CLI gets the system "allow
   access" dialog after each update; in a session without a GUI (SSH, CI) the read fails at once with
   `errSecInteractionNotAllowed`, which is `StorageUnavailable`, until the user approves at the Mac. The
-  usage docs tell teams to sign their CLI and explain the dialog.
+  usage docs tell teams to sign their CLI and explain the dialog. Before every read, save, and delete the
+  store checks the default keychain's status (as the probe does) and treats a locked keychain, or one
+  whose status cannot be read, as `StorageUnavailable` without calling the item API, so the only
+  library-initiated dialog remains "allow access"; the probe reports such a keychain as `Locked`.
 - **Windows:** the key is stored in the store directory as `store.key`, encrypted with DPAPI
   (`CryptProtectData`/`CryptUnprotectData`, current user, `CRYPTPROTECT_UI_FORBIDDEN`) through
   `LibraryImport`. DPAPI works without an interactive logon session, unlike Credential Manager over SSH.
-  The file gets the same private ACL checks as session files.
+  The file gets the same private ACL checks as session files. A blob DPAPI rejects as invalid or as
+  another user's or machine's (copied directory, new machine) is definitively not found, so the next
+  write replaces it: one login.
 - **Linux:** the key is stored through libsecret (`libsecret-1.so.0`) with its non-variadic `v`
   functions (`secret_password_storev_sync`, `secret_password_lookupv_sync`, `secret_password_clearv_sync`)
   and a fixed schema, through `LibraryImport`. A missing library, no D-Bus session bus, or a locked
@@ -138,7 +144,7 @@ The plaintext store's file names, format, and behaviour do not change; its exist
 ### Deadlines and threads
 
 Native keyring calls never show library-initiated UI where the API allows forbidding it (DPAPI with
-`CRYPTPROTECT_UI_FORBIDDEN`; no libsecret unlock prompt). The one exception is the macOS "allow access"
+`CRYPTPROTECT_UI_FORBIDDEN`; no libsecret or keychain unlock prompt). The one exception is the macOS "allow access"
 dialog described above, which is how a user re-grants access after an unsigned update. Each call runs off
 the caller's thread and honours the operation's cancellation token, with a deadline of 10 seconds, or 60
 seconds for a macOS keychain read that may be waiting on that dialog: libsecret calls get a `GCancellable`

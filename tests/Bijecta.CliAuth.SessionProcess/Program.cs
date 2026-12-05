@@ -1,5 +1,22 @@
 using Bijecta.CliAuth.Core;
 using Bijecta.CliAuth.Storage.File;
+using Bijecta.CliAuth.Storage.Linux;
+using Bijecta.CliAuth.Storage.MacOS;
+using Bijecta.CliAuth.Storage.Windows;
+
+// This project references all four storage assemblies, which each compile the shared internal types, so it must name only
+// public types and internals declared in one assembly (a store's internal constructor and DeleteStoreKeyAsync): naming
+// anything in Bijecta.CliAuth.Storage.Internal is a CS0433 ambiguity.
+
+// One-shot mode: prints the host OS's protected-store probe result (an enum name) and exits.
+if (args is ["probe"])
+{
+    Console.WriteLine(OperatingSystem.IsWindows() ? await DpapiTokenStore.ProbeAsync()
+        : OperatingSystem.IsMacOS() ? await KeychainTokenStore.ProbeAsync()
+        : OperatingSystem.IsLinux() ? await SecretServiceTokenStore.ProbeAsync()
+        : ProtectedStoreAvailability.ServiceMissing);
+    return;
+}
 
 // Disposable cross-process test protocol: one command per stdin line, one result line per command.
 // A real CliAuthenticator and FileTokenStore run against a fake protocol issuing synthetic credentials;
@@ -13,17 +30,52 @@ ct.Register(() =>
     Environment.Exit(2);
 });
 var stageBeforePublish = false;
-var store = new FileTokenStore(args[0], async (_, token) =>
+async Task StageAsync(string _, CancellationToken token)
 {
     if (!stageBeforePublish) { return; }
     // The staging file is written and flushed; hold the commit lease here until the parent kills this process.
     Console.WriteLine("STAGED");
     await Task.Delay(Timeout.Infinite, token);
-});
+}
+
+// "plaintext" (the default) is the file store; "protected" is the host OS's protected store.
+if (args.Length is < 1 or > 2 || (args.Length == 2 && args[1] is not ("plaintext" or "protected")))
+{
+    Console.Error.WriteLine("Usage: <directory> [plaintext|protected]");
+    Environment.Exit(1);
+}
+var protectedStore = args is [_, "protected"];
+Func<CancellationToken, ValueTask>? deleteStoreKey = null;
+ITokenStore store;
+ISessionLockProvider locks;
+if (!protectedStore)
+{
+    var file = new FileTokenStore(args[0], StageAsync);
+    (store, locks) = (file, file);
+}
+else if (OperatingSystem.IsWindows())
+{
+    var dpapi = new DpapiTokenStore(args[0], StageAsync);
+    (store, locks, deleteStoreKey) = (dpapi, dpapi, dpapi.DeleteStoreKeyAsync);
+}
+else if (OperatingSystem.IsMacOS())
+{
+    var keychain = new KeychainTokenStore(args[0], StageAsync);
+    (store, locks, deleteStoreKey) = (keychain, keychain, keychain.DeleteStoreKeyAsync);
+}
+else if (OperatingSystem.IsLinux())
+{
+    var secretService = new SecretServiceTokenStore(args[0], StageAsync);
+    (store, locks, deleteStoreKey) = (secretService, secretService, secretService.DeleteStoreKeyAsync);
+}
+else
+{
+    throw new PlatformNotSupportedException();
+}
 var protocol = new FakeProtocol();
 var profile = new OidcProfile("bijecta-process-tests", "work", new Uri("https://issuer.example.test"),
-    "process-client", ["api.read"], PersistenceMode.Plaintext);
-var auth = new CliAuthenticator([profile], store, protocol, store, sessionLockTimeout: TimeSpan.FromSeconds(10));
+    "process-client", ["api.read"], protectedStore ? PersistenceMode.Protected : PersistenceMode.Plaintext);
+var auth = new CliAuthenticator([profile], store, protocol, locks, sessionLockTimeout: TimeSpan.FromSeconds(10));
 
 Console.WriteLine("READY");
 while (await Console.In.ReadLineAsync(ct) is { } line)
@@ -51,6 +103,10 @@ while (await Console.In.ReadLineAsync(ct) is { } line)
                 break;
             case "logout":
                 Console.WriteLine($"LOGGED-OUT {(await auth.LogoutAsync("work", new LogoutOptions(), ct)).LocalSessionRemoved}");
+                break;
+            case "delete-key" when deleteStoreKey is not null:
+                await deleteStoreKey(ct);
+                Console.WriteLine("KEY-DELETED");
                 break;
             default:
                 Console.WriteLine("UNKNOWN");

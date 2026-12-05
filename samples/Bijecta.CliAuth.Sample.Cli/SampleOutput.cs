@@ -17,7 +17,8 @@ internal sealed record SampleOutput(
     StatusOutput? Status = null,
     bool? LocalSessionRemoved = null,
     RevocationOutcome? RevocationOutcome = null,
-    AuthErrorCode? Error = null)
+    AuthErrorCode? Error = null,
+    ProtectedStoreAvailability? Availability = null)
 {
     internal static void Print(SampleOutput output) =>
         Console.WriteLine(JsonSerializer.Serialize(output, SampleJsonContext.Default.SampleOutput));

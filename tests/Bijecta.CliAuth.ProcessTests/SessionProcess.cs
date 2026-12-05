@@ -13,11 +13,12 @@ internal sealed class SessionProcess : IAsyncDisposable
 
     private readonly Process _process;
     private readonly Task<string> _errorOutput;
-    private readonly CancellationTokenSource _deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+    private readonly CancellationTokenSource _deadline;
     private bool _finished;
 
-    private SessionProcess(string directory)
+    private SessionProcess(string directory, string store, CancellationToken parent)
     {
+        _deadline = CancellationTokenSource.CreateLinkedTokenSource(parent);
         _deadline.CancelAfter(TimeSpan.FromSeconds(30));
         // The SDK exports the muxer it is running under; PATH may resolve a host lacking this runtime.
         var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host ? host : "dotnet")
@@ -29,20 +30,66 @@ internal sealed class SessionProcess : IAsyncDisposable
         };
         start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "SessionProcess", "Bijecta.CliAuth.SessionProcess.dll"));
         start.ArgumentList.Add(directory);
+        start.ArgumentList.Add(store);
         _process = Process.Start(start) ?? throw new InvalidOperationException("Could not start session helper.");
         // Drain stderr from the start: a full pipe would block the child, and a crash must report its output.
         _errorOutput = _process.StandardError.ReadToEndAsync();
     }
 
-    internal static async Task<SessionProcess> StartAsync(string directory)
+    /// <summary>Starts a child over the plaintext store, or over the host OS's protected store when <paramref name="store"/> is "protected".</summary>
+    internal static async Task<SessionProcess> StartAsync(string directory, string store = "plaintext")
     {
-        var child = new SessionProcess(directory);
+        var child = new SessionProcess(directory, store, TestContext.Current.CancellationToken);
         try
         {
             Assert.Equal("READY", await child.ReadAsync());
             return child;
         }
         catch { await child.DisposeAsync(); throw; }
+    }
+
+    /// <summary>
+    /// Starts a child bounded only by its own 30-second deadline, not the test's cancellation token, so cleanup (deleting a
+    /// real keyring item) still runs after the test was cancelled or timed out.
+    /// </summary>
+    internal static async Task<SessionProcess> StartForCleanupAsync(string directory, string store)
+    {
+        var child = new SessionProcess(directory, store, CancellationToken.None);
+        try
+        {
+            Assert.Equal("READY", await child.ReadAsync());
+            return child;
+        }
+        catch { await child.DisposeAsync(); throw; }
+    }
+
+    /// <summary>Runs a child that prints the host OS's protected-store probe result (an enum name) and exits.</summary>
+    internal static async Task<string> ProbeAsync()
+    {
+        var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host ? host : "dotnet")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false
+        };
+        start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "SessionProcess", "Bijecta.CliAuth.SessionProcess.dll"));
+        start.ArgumentList.Add("probe");
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(30));
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start session helper.");
+        try
+        {
+            var output = process.StandardOutput.ReadToEndAsync(deadline.Token);
+            var errors = process.StandardError.ReadToEndAsync(deadline.Token);
+            await process.WaitForExitAsync(deadline.Token);
+            Assert.Equal("", await errors);
+            Assert.Equal(0, process.ExitCode);
+            return (await output).Trim();
+        }
+        finally
+        {
+            if (!process.HasExited) { process.Kill(entireProcessTree: true); }
+        }
     }
 
     internal Task SendAsync(string command) => _process.StandardInput.WriteLineAsync(command.AsMemory(), _deadline.Token);
