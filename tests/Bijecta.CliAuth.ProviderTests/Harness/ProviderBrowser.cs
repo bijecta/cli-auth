@@ -53,7 +53,7 @@ internal sealed class ProviderBrowser : ISystemBrowser, IAsyncDisposable
             await _loginPage.CompleteAuthorizationAsync(_page, Interaction, _settings, _stage, cancellationToken);
             _stage.Current = "loopback callback";
             await _page.GetByText(CallbackText, new() { Exact = true })
-                .WaitForAsync(new() { State = WaitForSelectorState.Visible }).WaitAsync(cancellationToken);
+                .WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = CallbackTrace.CallbackWaitMilliseconds }).WaitAsync(cancellationToken);
             _stage.Current = "callback received";
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }

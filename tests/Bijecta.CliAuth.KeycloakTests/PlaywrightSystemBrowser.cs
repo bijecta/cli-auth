@@ -77,7 +77,7 @@ internal sealed class PlaywrightSystemBrowser : ISystemBrowser, IAsyncDisposable
             }
             Stage = "loopback callback";
             await _page.GetByText("Login response received. You may close this window.", new() { Exact = true })
-                .WaitForAsync(new() { State = WaitForSelectorState.Visible }).WaitAsync(cancellationToken);
+                .WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = CallbackTrace.CallbackWaitMilliseconds }).WaitAsync(cancellationToken);
             Stage = "callback received";
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }

@@ -65,7 +65,9 @@ The hosted workflow sets `CLIAUTH_REQUIRED_PROVIDERS`, so a missing or misspelle
 
 Issuers, client IDs, tenant identifiers, and credentials are treated as secrets. `ProviderSettings.ToString()`
 prints none of them; skip and failure reasons name variables, never their values. Browser failures report only the
-provider name and the stage, never Playwright's call log, page content, URLs, screenshots, or traces. Login failures
+provider name and the stage, never Playwright's call log, page content, URLs, screenshots, or traces. A failure while
+waiting for the loopback callback adds a URL-free trace: whether the callback request was sent, its HTTP status or
+`net::` error, and a page category (provider, callback, browser error, or blank). Login failures
 log the `AuthErrorCode` and the provider's OAuth error code only.
 
 ## Run locally
