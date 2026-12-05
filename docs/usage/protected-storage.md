@@ -52,7 +52,7 @@ reads and writes no session or key, never prompts, and finishes within the keyri
 |---|---|
 | `Available` | The keyring is usable. |
 | `ServiceMissing` | No libsecret library or Secret Service, or no default collection (Linux); also returned on another OS. |
-| `NoSession` | No D-Bus session bus (Linux), or no default keychain or one that cannot report its status (macOS). |
+| `NoSession` | No D-Bus session bus (Linux: neither `DBUS_SESSION_BUS_ADDRESS` nor a `$XDG_RUNTIME_DIR/bus` socket), or no default keychain or one that cannot report its status (macOS). |
 | `Locked` | The default collection or keychain is locked. |
 | `Refused` | Any other failure, or the keyring did not answer in time. |
 
@@ -73,10 +73,22 @@ The key's keychain item keeps the default access control: only the program that 
 it silently. Sign your CLI with a stable identity, so that it keeps silent access across updates.
 An unsigned CLI is a different program after each update and gets the system "allow access" dialog
 the first time it reads the key. In a session without a GUI (SSH, CI) the read fails at once with
-`StorageUnavailable` until the user approves it at the Mac, and `ProbeAsync` can report `Refused`
-or `NoSession`. Keychain reads wait up to 60 seconds for that dialog; other keychain calls use the
-10-second deadline. The store uses the login keychain, not the data-protection keychain, which
-needs entitlements a CLI does not have.
+`StorageUnavailable` until the user approves it at the Mac. Keychain reads wait up to 60 seconds
+for that dialog; other keychain calls use the 10-second deadline. The store uses the login
+keychain, not the data-protection keychain, which needs entitlements a CLI does not have.
+
+The probe only reads the default keychain's status; it cannot see the "allow access" dialog. Over
+SSH it reports `Locked` when the user has no GUI login (the login keychain stays locked), or
+`Available` when the user is logged in at the Mac, and in that case reads can still fail with
+`StorageUnavailable` until the user approves the dialog there. The store never prompts to unlock
+a keychain: before every key read, save, or delete it checks the default keychain's status, and
+a locked keychain (or one whose status cannot be read) is `StorageUnavailable` without touching
+the item. "Allow access" is the only dialog the library can cause.
+
+The trusted creator is the executable macOS sees. A framework-dependent CLI launched as
+`dotnet app.dll` runs inside the `dotnet` host, so `dotnet` becomes the creator and any program it
+hosts reads the key silently. Ship the CLI as its apphost executable or as a Native AOT binary,
+signed with a stable identity, so that only your CLI is trusted.
 
 ## Linux: libsecret and the default collection
 
@@ -110,6 +122,11 @@ recover, remove the store directory and its keyring entry (service `Bijecta.CliA
 id in `store.json`); see [ADR 0011](../decisions/0011-protected-storage.md). A store directory whose
 `store.json` comes from a newer format reads as `StorageCorrupt` and is left alone, so a downgrade
 never destroys it.
+
+On Windows, a `store.key` that DPAPI rejects (a damaged file, or one copied from another user or
+machine) counts as the key being lost, and so does a malformed `store.key` (too short to hold a
+blob, or larger than 1 MiB). The store's own atomic writes never produce either; replacing the file
+on the next write costs one login, where refusing it would block every write.
 
 Logout removes records and never the key.
 

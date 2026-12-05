@@ -16,6 +16,7 @@ internal static unsafe partial class Crypt32
 {
     internal const int ErrorInvalidData = 13;
     internal const int NteBadData = unchecked((int)0x80090005);
+    internal const int NteBadKeyState = unchecked((int)0x8009000B); // A blob from another user or machine.
 
     private const int CryptProtectUiForbidden = 0x1;
 

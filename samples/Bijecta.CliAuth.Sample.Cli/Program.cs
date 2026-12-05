@@ -23,6 +23,8 @@ var storage = new Option<string>("--storage")
     DefaultValueFactory = _ => "protected",
     Description = "Session storage: protected (default; Windows DPAPI, macOS Keychain, or Linux Secret Service key) or plaintext (unencrypted files)."
 };
+// Any other value is a parse error before a command runs.
+storage.AcceptOnlyFromAmong("protected", "plaintext");
 var profiles = new Option<string[]>("--profile")
 {
     DefaultValueFactory = _ => ["default"],
@@ -66,7 +68,7 @@ LoginOptions Options(ParseResult parse) => parse.GetValue(flow) switch
     {
         "protected" => (PersistenceMode.Protected, ProtectedStore(directory)),
         "plaintext" => (PersistenceMode.Plaintext, (ITokenStore)new FileTokenStore(directory)),
-        _ => throw new CliAuthException(AuthErrorCode.InvalidConfiguration)
+        _ => throw new CliAuthException(AuthErrorCode.InvalidConfiguration) // Unreachable: the parser rejects others.
     };
     var configured = names.Select(name => Profile(parse, name, persistence)).ToArray();
     return (new CliAuthenticator(configured, store), names[0]);

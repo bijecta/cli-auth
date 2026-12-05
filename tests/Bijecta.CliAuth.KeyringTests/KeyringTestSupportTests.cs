@@ -3,8 +3,9 @@ using Xunit.Sdk;
 
 namespace Bijecta.CliAuth.KeyringTests;
 
-// Placeholder for the three per-OS classes: Tasks 7-9 replace it with the real Windows, macOS, and Linux
-// keyring tests. One shared class is enough because the support code is the same on every OS.
+// Tests KeyringTestSupport.RequireAvailable, which every real-keyring test calls with its store's probe result: an
+// available keyring continues; otherwise the test skips locally, or fails when CI requires a keyring. The support code
+// is the same on every OS, so these run everywhere.
 public sealed class KeyringTestSupportTests
 {
     [Fact]

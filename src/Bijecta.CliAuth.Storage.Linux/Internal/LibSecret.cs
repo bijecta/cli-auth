@@ -118,6 +118,7 @@ internal static unsafe partial class LibSecret
     private const string GioName = "libgio-2.0.so.0";
 
     private const string SessionBusVariable = "DBUS_SESSION_BUS_ADDRESS";
+    private const string RuntimeDirectoryVariable = "XDG_RUNTIME_DIR";
     private const int SecretServiceNone = 0; // SECRET_SERVICE_NONE: no session opened, no collections loaded.
     private const int SecretCollectionNone = 0; // SECRET_COLLECTION_NONE: no items loaded.
 
@@ -131,9 +132,18 @@ internal static unsafe partial class LibSecret
     /// </summary>
     internal static bool LibraryPresent() => Loaded.Value;
 
-    /// <summary>Whether a D-Bus session bus address is set.</summary>
-    internal static bool SessionBusPresent() =>
-        !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(SessionBusVariable));
+    /// <summary>
+    /// Whether a D-Bus session bus can be found the way GDBus finds it: <c>DBUS_SESSION_BUS_ADDRESS</c> is set, or
+    /// <c>$XDG_RUNTIME_DIR/bus</c> exists (the systemd user bus socket GDBus falls back to).
+    /// </summary>
+    internal static bool SessionBusPresent()
+    {
+        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable(SessionBusVariable))) { return true; }
+        var runtimeDirectory = Environment.GetEnvironmentVariable(RuntimeDirectoryVariable);
+        // File.Exists is true for a socket: any entry that is not a directory.
+        return !string.IsNullOrEmpty(runtimeDirectory) && Path.IsPathRooted(runtimeDirectory) &&
+            File.Exists(Path.Combine(runtimeDirectory, "bus"));
+    }
 
     /// <summary><c>secret_password_lookupv_sync</c>; the returned secret is decoded, then freed (and cleared) by libsecret.</summary>
     internal static SecretStatus Lookup(string service, string keyId, CancellationToken token, out byte[]? key)

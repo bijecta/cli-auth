@@ -36,7 +36,8 @@ internal sealed class SecretServiceKeyProtector : IStoreKeyProtector
     }
 
     /// <summary>
-    /// ServiceMissing when libsecret does not load; NoSession without a D-Bus session bus address; ServiceMissing when
+    /// ServiceMissing when libsecret does not load; NoSession without a D-Bus session bus (no
+    /// <c>DBUS_SESSION_BUS_ADDRESS</c> and no <c>$XDG_RUNTIME_DIR/bus</c>); ServiceMissing when
     /// the Secret Service fails or has no default collection; Locked when that collection is locked; otherwise
     /// Available. A failure or the deadline is Refused. Never prompts, and reads or writes no secret.
     /// </summary>

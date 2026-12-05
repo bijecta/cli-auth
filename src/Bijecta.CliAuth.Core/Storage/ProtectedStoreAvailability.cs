@@ -7,7 +7,10 @@ public enum ProtectedStoreAvailability
     /// <summary>The platform's key protection works for the current user.</summary>
     Available = 0,
 
-    /// <summary>A required library or service, such as libsecret or a Secret Service provider, is not installed.</summary>
+    /// <summary>
+    /// A required library or service, such as libsecret or a Secret Service provider, is not installed, or the store's
+    /// OS is not the current one.
+    /// </summary>
     ServiceMissing = 1,
 
     /// <summary>There is no usable session, such as no session bus or no user keychain.</summary>

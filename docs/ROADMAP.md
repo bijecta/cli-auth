@@ -5,7 +5,7 @@ project is going and what "done" means for each milestone. Detailed checklists f
 an active milestone live in their own plan file (as [storage-plan.md](storage-plan.md)
 did for storage); architecture choices live in [ADRs](decisions/).
 
-Last updated: 2026-12-04.
+Last updated: 2026-12-05.
 
 ## Direction
 
@@ -33,114 +33,19 @@ HTTP and DI layer, then the first preview.
   GitHub removed from the compatibility tables, ADR 0010 section 5, and OS-independent CI
   steps on Linux only. The unpushed Google branch `milestone-2/phase-5-google` is
   abandoned, not merged; its uncommitted test code and guide are in a local stash.
-- Active: milestone 3 (protected storage). The maintainer chose encrypted session files
-  with one OS-protected key per store directory, creator-only Keychain access, and
-  libraries targeting `net10.0;net11.0` with C# 15. Accepted on 2026-12-02:
-  [ADR 0011](decisions/0011-protected-storage.md) and the toolchain amendment to
-  [ADR 0003](decisions/0003-protocol-dependency-selection.md). The task-by-task
-  implementation plan is internal: it lives in the parent workspace, outside Git.
-- Done: the milestone 3 toolchain step (PR #16, merged as `deb747d`; hosted run: all seven checks passed,
-  Ubuntu job 922 tests across both targets): .NET SDK 11.0.100, libraries and tests on `net10.0;net11.0`,
-  `LangVersion` 15, sample and helper processes on `net11.0`, CI installs the .NET 10 runtime next to the
-  pinned SDK. C# 15 findings are in the ADR 0003 amendment.
-- Done: PR B (protected core, Tasks 2–5) merged as PR #17 (`16eb3d0`); final hosted run on `776881c` passed all
-  seven checks.
-- PR C (platform stores, Tasks 6–9) in progress on branch `milestone-3/platform-stores` (PR #18). Task 6: Core's
-  `ProtectedStoreAvailability` enum (unit-tested), `tests/Bijecta.CliAuth.KeyringTests` (links the conformance suite;
-  `KeyringTestSupport.RequireAvailable` skips, or fails under `CLIAUTH_REQUIRE_KEYRING=1`), `InternalsVisibleTo` for
-  the three platform assemblies, and CI keyrings (macOS keychain, Linux gnome-keyring under `dbus-run-session`,
-  `CLIAUTH_REQUIRE_KEYRING=1` on the test steps). Hosted run 47426621143 on `4886a76`: all seven checks passed; the
-  macOS keychain, Linux Secret Service, and Linux test-under-D-Bus steps ran.
-  Task 7 done locally: Windows `DpapiTokenStore` (`[SupportedOSPlatform("windows")]`, throws `StorageUnavailable` on
-  another OS, `[DebuggerDisplay]` without the path, `ProbeAsync` by a throwaway DPAPI round trip), `DpapiKeyProtector`
-  (`store.key` = key id's 16 bytes big-endian + DPAPI blob, written through `SessionRecordFiles`; `ERROR_INVALID_DATA`
-  or `NTE_BAD_DATA` is not found, other failures unavailable; every DPAPI call under `KeyringCall` with an injectable
-  clock), and `Crypt32` (`LibraryImport`, `CRYPTPROTECT_UI_FORBIDDEN`, fixed entropy, native output zeroed and
-  `LocalFree`d). Tests in `DpapiStoreTests.cs`: real-DPAPI conformance, probe, and `KeyFileHoldsNoRawKey` on Windows;
-  `ConstructingOnAnotherOsIsStorageUnavailable` on macOS/Linux; stuck protect/unprotect deadline, lookup outcomes,
-  protect failure, and key-id-checked delete on every OS through substitute DPAPI operations. Verified on macOS:
-  `net11.0` solution tests (Windows tests skip), both format checks, locked restore, zero-warning Release build, and
-  the Windows library's `IsAotCompatible` build clean. Hosted run 47429661872 on `aff6125`: all seven checks passed;
-  the Windows job ran 24 KeyringTests on each of `net10.0` and `net11.0` (2 skipped by design).
-  Task 8 done locally: macOS `KeychainTokenStore` (`[SupportedOSPlatform("macos")]`, throws `StorageUnavailable` on
-  another OS before any validation, `[DebuggerDisplay]` without the path, `ProbeAsync`: `SecKeychainCopyDefault`
-  failing is `NoSession`, no unlocked bit is `Locked`, a failure or the 10 s deadline is `Refused`, another OS is
-  `ServiceMissing`), `KeychainKeyProtector` (generic password: service `Bijecta.CliAuth`, account the key id, label
-  `Bijecta.CliAuth store key`, default access control, no authentication-UI override; `errSecItemNotFound` is not
-  found, any other status unavailable; `errSecDuplicateItem` on add updates; reads under the 60 s
-  `InteractiveReadDeadline`, add/update/delete and the probe under the 10 s deadline, all through an injectable
-  clock and substitute keychain operations), and `SecurityFramework` (`LibraryImport` only, constants read once with
-  `NativeLibrary.GetExport`, every created or copied CF object released). Directory validation now lives only in
-  `ProtectedFileStore` (a protector-factory constructor); `DpapiTokenStore` uses it too, keeping its OS check first.
-  Tests in `KeychainStoreTests.cs`: real-keychain conformance, probe, `ItemIsNamedByServiceAndKeyIdOnly`, and
-  `DeletedItemReadsAsCorruptAndLoginRecovers` on macOS, with every added item recorded and deleted; other-OS refusal
-  on Windows/Linux; stuck read (60 s), save and delete (10 s) and probe deadlines, status mapping, duplicate update,
-  and probe outcomes on every OS. Verified on macOS against the real login keychain: KeyringTests `net11.0` (5
-  consecutive runs, no item left behind), `net11.0` solution tests, both format checks, locked restore, zero-warning
-  Release build, and both platform libraries' `IsAotCompatible` builds clean. Hosted run 47431749792 on `9c2ff82`:
-  the macOS job ran 37 KeyringTests on each of `net10.0` and `net11.0` against a real CI keychain (12 skipped by
-  design), and all build and AOT jobs passed; one Keycloak browser test failed on `net10.0` with a browser-launch
-  error unrelated to the change and was re-run.
-  Task 9 done locally: Linux `SecretServiceTokenStore` (`[SupportedOSPlatform("linux")]`, throws `StorageUnavailable`
-  on another OS before any validation, `[DebuggerDisplay]` without the path, `ProbeAsync`: no `libsecret-1.so.0` is
-  `ServiceMissing`, no `DBUS_SESSION_BUS_ADDRESS` is `NoSession`, a Secret Service error or no default collection is
-  `ServiceMissing`, a locked default collection is `Locked`, a failure or the 10 s deadline is `Refused`, another OS
-  is `ServiceMissing`), `SecretServiceKeyProtector` (schema `dev.bijecta.CliAuth.StoreKey`, string attributes
-  `service` = `Bijecta.CliAuth` and `key-id`, label `Bijecta.CliAuth store key`, the key in Base64 as the secret in
-  the `default` collection; a locked, missing, or unreachable default collection is unavailable before any lookup,
-  store, or clear, so nothing prompts; a lookup returning no secret and no `GError` is not found, any `GError`
-  unavailable; a secret that is not Base64 reads as an empty key, so `StorageCorrupt`; every call, the collection
-  check included, under the 10 s deadline with a `GCancellable` cancelled by the call's token), and `LibSecret`
-  (`LibraryImport` only, the non-variadic `v` functions, a 592-byte `SecretSchema` allocated once and never freed,
-  attribute tables owning `g_strdup` copies, every `GObject`, `GError`, secret, and native buffer released, the Base64
-  buffer cleared). `Bijecta.CliAuth.SessionProcess` gains a `probe-secret-service` mode (and a Linux package
-  reference) for `ProbeWithoutSessionBusIsNoSession`; KeyringTests copies it beside the tests. The macOS test helper
-  `KeychainItems` now attempts every delete before rethrowing. Tests in `SecretServiceStoreTests.cs`: real Secret
-  Service conformance, probe, no-session-bus probe, `SecretIsFoundByServiceAndKeyIdOnly`, and
-  `DeletedItemReadsAsCorruptAndLoginRecovers` on Linux, with every stored secret recorded and cleared; other-OS
-  refusal on Windows/macOS; stuck lookup, store, clear, and probe deadlines (still pending at 9 s), status mapping,
-  locked collection, probe outcomes, Base64 secret, and schema layout on every OS. Verified on macOS: KeyringTests
-  `net11.0` (Linux tests skip), `net11.0` solution tests, both format checks, locked restore, zero-warning Release
-  build, and the Linux and macOS libraries' `IsAotCompatible` builds clean. Hosted run 47434133687 on `8014876`: 7/7
-  passed; Linux KeyringTests ran 50 tests on each of `net10.0` and `net11.0` against real gnome-keyring, the only
-  SecretService skip being the other-OS test.
-  Task 10 done locally: `Bijecta.CliAuth.SessionProcess` references all three platform stores; its second argument
-  `protected` selects the host OS's store through the internal `beforePublish` constructor (profiles use
-  `PersistenceMode.Protected`, the `STAGED` pause works for protected writes), `delete-key` calls
-  `DeleteStoreKeyAsync`, and `probe-secret-service` became `probe` for every OS (the KeyringTests no-session-bus test
-  uses it). The helper names only public types and single-assembly internals (shared internals would be CS0433).
-  `ProtectedCrossProcessTests`: `ProtectedSessionsAreSharedBetweenProcesses`, `ConcurrentFirstLoginsCreateOneStoreKey`,
-  and `ProcessKilledAfterStagingKeepsThePreviousSession`. Keys are created and deleted only by child processes
-  (macOS creator-only access); cleanup runs a child `delete-key` and never replaces a test failure. A child `probe`
-  skips the tests without a keyring, or fails them under `CLIAUTH_REQUIRE_KEYRING=1`, which the CI test steps set.
-  Verified on macOS against the real login keychain: the three tests failed first, then passed ten consecutive runs;
-  the full ProcessTests project passed (13 tests); no `Bijecta.CliAuth` keychain item was left behind. Windows and
-  Linux cross-process runs await the hosted run (below).
-  Hosted run 47436244034 on `2572cf2`: 7/7 passed; ProcessTests ran 13 tests with none skipped on Windows, Ubuntu,
-  and macOS for both `net10.0` and `net11.0`, including the protected cross-process tests against DPAPI, libsecret,
-  and the keychain.
-  Task 11 done locally: the sample's persistent commands take `--storage protected` (default) or `plaintext`; the
-  sample itself picks `DpapiTokenStore`, `KeychainTokenStore`, or `SecretServiceTokenStore` by `OperatingSystem`
-  (any other OS with protected is `InvalidConfiguration`), and profiles use `PersistenceMode.Protected` or
-  `Plaintext` to match; `probe` prints `{"availability":"<value>"}` through the source-generated JSON context, always
-  for the host OS's protected store (exit 5 with a hint toward `--storage plaintext` when not `Available`), and
-  `StorageUnavailable` errors point to it. The AOT smoke moved to `.github/scripts/aot-smoke.sh`: plaintext checks
-  with `--storage plaintext`, then `probe` Available, `list`/`status` None, `token` exit 3, a garbage `.session`
-  record read as `StorageCorrupt`, and `logout`; it fails if the protected run leaves `store.json` or `store.key`
-  (it never writes a key). The `native-aot` job (names unchanged) now sets up the keychain on macOS and
-  gnome-keyring under `dbus-run-session` on Linux, like the build job. Docs: new
-  [protected storage guide](usage/protected-storage.md) (store per OS, probe, macOS signing and dialog, Linux
-  default-alias and non-atomic locked-check limits, key loss, manual recovery from a malformed entry, moving from
-  plaintext), the protected record and `store.json` layout in the
-  [file format](usage/session-file-format.md), and README, ARCHITECTURE, and `Shared.Storage` README updates;
-  `KeychainTokenStore.ProbeAsync`'s XML doc now says `NoSession` also covers a keychain that cannot report its status.
-  Verified on macOS: the smoke script failed against the old sample (no `--storage`), then passed against the
-  `osx-arm64` Native AOT publish (plaintext and protected, probe `Available`), and `security find-generic-password -s
-  Bijecta.CliAuth` exited 44 afterwards (no keychain item); no lock-file changes. Windows and Linux smoke runs await
-  the hosted run.
-  Milestone 3 closes when PR #18's final hosted run passes; it is not ticked yet.
-- **Next action:** read the hosted run of Task 11 on PR #18 (the three `native-aot` jobs must run the protected smoke
-  with probe `Available`), then the whole-branch review of PR #18, then merge.
+- Done: milestone 3 (protected storage, [ADR 0011](decisions/0011-protected-storage.md)
+  and the toolchain amendment to [ADR 0003](decisions/0003-protocol-dependency-selection.md)):
+  the toolchain step (PR #16, `deb747d`), the protected core (PR #17, `16eb3d0`), and the
+  platform stores, protected cross-process tests, sample, AOT smoke, and docs (PR #18,
+  branch `milestone-3/platform-stores`). Evidence is under milestone 3 below; PR #18's
+  final hosted run is recorded in its merge commit.
+- Active: milestone 4 (login ergonomics). Its task-by-task plan will be internal, in the
+  parent workspace, outside Git.
+- **Next action:** after PR #18 merges, settle milestone 4's "decide first" item with the
+  maintainer: several accounts per profile with switching (`gh auth switch`,
+  `az account set`), or one account per profile. Record the choice by extending the ADR
+  that covers profile scope ([ADR 0004](decisions/0004-authenticator-storage-and-profile-scope.md)),
+  then plan the remaining milestone 4 items.
 
 ## Rules for every milestone
 
@@ -291,7 +196,7 @@ developer Keycloak fixture (26.8.1, realm re-imported), three consecutive runs p
 refresh, and SSO scenarios, with consent denial skipped as declared. One earlier device run hit the
 3-minute test timeout before the page step handled Keycloak's device consent page; it did not recur.
 
-### 3. Protected storage
+### 3. Protected storage — complete
 
 Keep tokens in the OS keyring by default, as `gh` and `az` do. Plaintext files stay an
 explicit, clearly labeled opt-in. A team's security review is unlikely to accept a CLI
@@ -308,14 +213,46 @@ Keychain, protected by DPAPI on Windows, or in the Linux Secret Service. It also
 - Leases: the file store's leases and atomic writes move to `Shared.Storage` and are reused.
 - Toolchain first: .NET 11 SDK, libraries on `net10.0;net11.0`, C# 15 (ADR 0003 amendment).
 
-- Implement the platform storage packages behind the existing `ITokenStore` contract.
-- Test against the real keyring on each OS in hosted CI.
-- The sample uses protected storage by default; plaintext needs an explicit flag.
-- Document moving from plaintext to protected storage (ADR 0008: new key, log in again).
+- [x] Implement the platform storage packages behind the existing `ITokenStore` contract
+  (`DpapiTokenStore`, `KeychainTokenStore`, `SecretServiceTokenStore`, each with a static
+  `ProbeAsync` returning Core's `ProtectedStoreAvailability`).
+- [x] Test against the real keyring on each OS in hosted CI (`CLIAUTH_REQUIRE_KEYRING=1`:
+  DPAPI as the runner user, a temporary unlocked keychain, gnome-keyring under
+  `dbus-run-session`).
+- [x] The sample uses protected storage by default; plaintext needs `--storage plaintext`.
+- [x] Document moving from plaintext to protected storage (ADR 0008: new key, log in
+  again) in the [protected storage guide](usage/protected-storage.md).
 
 Done when: login, refresh, and logout persist through the OS keyring on Ubuntu,
 Windows, and macOS in hosted CI, including the cross-process race tests, and the
-AOT-published sample works with it.
+AOT-published sample probes the protected store and runs its read-only commands
+against it. Met. Key creation, encryption, and decryption with the real keyring are
+proven by the JIT keyring conformance tests and the protected cross-process tests on
+all three OSes. The Native AOT smoke proves less: on each OS the AOT binary's `probe`
+reports `Available` (the only native keyring call under AOT), and `list`, `status`,
+`token`, a corrupt-record read, and `logout` run against a protected store directory
+without ever creating, reading, or decrypting a key; the smoke fails if `store.json` or
+`store.key` appears.
+
+Evidence: hosted run 47437691729 on `121b97a` passed 7/7 with real keyrings on all
+three OSes (keyring conformance, protected cross-process tests, protected AOT smoke).
+Earlier PR #18 runs, one per step: 47426621143 on `4886a76` (KeyringTests project, CI
+keyrings), 47429661872 on `aff6125` (Windows store), 47431749792 on `9c2ff82` (macOS
+store; one unrelated Keycloak browser-launch failure, re-run), 47434133687 on `8014876`
+(Linux store), and 47436244034 on `2572cf2` (protected cross-process tests: 13
+ProcessTests with none skipped on each OS and target). The final whole-branch review
+then changed: Windows treats `NTE_BAD_KEY_STATE` (a blob from another user or machine)
+as not found, so a copied `store.key` is replaced on the next write; macOS checks the
+default keychain's status before every read, save, and delete, so a locked keychain is
+`StorageUnavailable` without an item call; the DPAPI probe returns `ServiceMissing` off
+Windows; the Linux probe also accepts a `$XDG_RUNTIME_DIR/bus` socket; plus tests (real
+DPAPI with a damaged blob and a foreign master-key GUID, locked-keychain seams, probe
+outcomes, malformed `store.key`, still-pending deadline checks) and doc corrections.
+Verified on macOS (`net11.0` solution tests against the real login keychain, no
+`Bijecta.CliAuth` item left behind, both format checks, locked restore, zero-warning
+Release build, the three platform libraries' `IsAotCompatible` builds); the Windows and
+Linux parts of that change are verified by PR #18's final hosted run, recorded in the
+merge commit.
 
 ### 4. Login ergonomics
 

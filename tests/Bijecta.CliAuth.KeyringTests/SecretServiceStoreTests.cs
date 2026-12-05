@@ -2,12 +2,12 @@ using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using System.Runtime.Versioning;
 using System.Text;
-using System.Text.Json;
 using Bijecta.CliAuth.Core;
 using Bijecta.CliAuth.Storage.Linux;
 using Bijecta.CliAuth.Storage.Linux.Internal;
 using Bijecta.CliAuth.StorageTests;
 using Microsoft.Extensions.Time.Testing;
+using static Bijecta.CliAuth.KeyringTests.KeyringTestHelpers;
 
 namespace Bijecta.CliAuth.KeyringTests;
 
@@ -47,16 +47,10 @@ public sealed class SecretServiceStoreTests
 {
     private const string Service = "Bijecta.CliAuth";
     private const string Label = "Bijecta.CliAuth store key";
+    private const string DirectoryPrefix = "bijecta-secret-service-";
 
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
     private static readonly SessionKey Key = new(new string('f', 64));
-
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    private static StoredSession Session() =>
-        new(1, Guid.NewGuid(), SessionLifecycleState.Active,
-            new AccessToken("synthetic-access", DateTimeOffset.UtcNow.AddMinutes(10), ["openid"]),
-            "synthetic-refresh", new Uri("https://issuer.example.test/realm"), "cli", "synthetic-subject");
 
     [Fact]
     public async Task ProbeReportsAvailable()
@@ -72,7 +66,9 @@ public sealed class SecretServiceStoreTests
         Assert.Equal(ProtectedStoreAvailability.Available, availability);
     }
 
-    // The child process inherits this environment without DBUS_SESSION_BUS_ADDRESS and prints its own probe result.
+    // The child process inherits this environment without a session bus and prints its own probe result: no
+    // DBUS_SESSION_BUS_ADDRESS, and XDG_RUNTIME_DIR pointing at an empty directory, so there is no $XDG_RUNTIME_DIR/bus
+    // socket for the probe (or GDBus) to fall back to.
     [Fact]
     public async Task ProbeWithoutSessionBusIsNoSession()
     {
@@ -93,6 +89,9 @@ public sealed class SecretServiceStoreTests
         start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "SessionProcess", "Bijecta.CliAuth.SessionProcess.dll"));
         start.ArgumentList.Add("probe");
         Assert.True(start.Environment.Remove("DBUS_SESSION_BUS_ADDRESS"));
+        using var runtimeDirectory = new TemporaryDirectory(DirectoryPrefix);
+        Directory.CreateDirectory(runtimeDirectory.Path);
+        start.Environment["XDG_RUNTIME_DIR"] = runtimeDirectory.Path;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(30));
         using var process = Process.Start(start)!;
@@ -121,7 +120,7 @@ public sealed class SecretServiceStoreTests
             return;
         }
         KeyringTestSupport.RequireAvailable(await SecretServiceTokenStore.ProbeAsync(Ct));
-        using var directory = new TemporaryDirectory();
+        using var directory = new TemporaryDirectory(DirectoryPrefix);
         await using var items = new SecretServiceItems();
         var store = items.NewStore(directory.Path);
         await store.WriteAsync(Key, Session(), Ct);
@@ -148,7 +147,7 @@ public sealed class SecretServiceStoreTests
             return;
         }
         KeyringTestSupport.RequireAvailable(await SecretServiceTokenStore.ProbeAsync(Ct));
-        using var directory = new TemporaryDirectory();
+        using var directory = new TemporaryDirectory(DirectoryPrefix);
         await using var items = new SecretServiceItems();
         await items.NewStore(directory.Path).WriteAsync(Key, Session(), Ct);
         var oldKeyId = await ReadKeyIdAsync(directory.Path);
@@ -175,7 +174,7 @@ public sealed class SecretServiceStoreTests
             Assert.Skip("Windows and macOS only.");
             return;
         }
-        var directory = Path.Combine(Path.GetTempPath(), "bijecta-secret-service-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), DirectoryPrefix + Guid.NewGuid().ToString("N"));
 #pragma warning disable CA1416 // Deliberately uses the Linux store on another OS to check that it refuses.
         var error = Assert.Throws<CliAuthException>(() => new SecretServiceTokenStore(directory));
         Assert.Equal(ProtectedStoreAvailability.ServiceMissing, await SecretServiceTokenStore.ProbeAsync(Ct));
@@ -354,8 +353,8 @@ public sealed class SecretServiceStoreTests
         // Another key id is not found.
         Assert.Equal("NotFound", (await protector.LoadAsync(Guid.NewGuid(), Ct)).Status.ToString());
 
-        // Any GError is unavailable, and so is success without a secret.
-        foreach (var (status, data) in new[] { (SecretStatus.Failed, (byte[]?)null), (SecretStatus.Failed, new byte[32]),
+        // Any GError is unavailable, and so is success without a secret. Data returned alongside a failure is cleared.
+        foreach (var (status, data) in new[] { (SecretStatus.Failed, (byte[]?)null), (SecretStatus.Failed, SyntheticKey()),
             (SecretStatus.Success, null) })
         {
             var failing = new SecretServiceKeyProtector(new FakeTimeProvider(), fake.Operations with
@@ -366,7 +365,10 @@ public sealed class SecretServiceStoreTests
                     return status;
                 },
             });
-            Assert.Equal("Unavailable", (await failing.LoadAsync(keyId, Ct)).Status.ToString());
+            var lookup = await failing.LoadAsync(keyId, Ct);
+            Assert.Equal("Unavailable", lookup.Status.ToString());
+            Assert.Null(lookup.Key);
+            if (data is not null) { Assert.All(data, b => Assert.Equal(0, b)); }
         }
 
         // A native exception (a missing library, for example) carries no details either.
@@ -525,14 +527,6 @@ public sealed class SecretServiceStoreTests
 
 #pragma warning restore CA1416
 
-    private static byte[] SyntheticKey() => [.. Enumerable.Range(1, 32).Select(i => (byte)i)];
-
-    private static async Task<Guid> ReadKeyIdAsync(string directory)
-    {
-        using var storeFile = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(directory, "store.json"), Ct));
-        return Guid.ParseExact(storeFile.RootElement.GetProperty("keyId").GetString()!, "N");
-    }
-
     // An in-memory Secret Service recording what the protector asks of it.
     private sealed class FakeSecretService
     {
@@ -574,32 +568,6 @@ public sealed class SecretServiceStoreTests
         {
             Clears++;
             return Items.Remove((service, keyId)) ? SecretStatus.Success : SecretStatus.NotFound;
-        }
-    }
-
-    // Signals once a timer (the keyring call's deadline) is armed, so the test advances the clock only after that.
-    private sealed class ArmedTimeProvider : FakeTimeProvider
-    {
-        private readonly TaskCompletionSource _armed = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        internal Task Armed => _armed.Task;
-
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-        {
-            var timer = base.CreateTimer(callback, state, dueTime, period);
-            _armed.TrySetResult();
-            return timer;
-        }
-    }
-
-    private sealed class TemporaryDirectory : IDisposable
-    {
-        internal string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(),
-            "bijecta-secret-service-" + Guid.NewGuid().ToString("N"));
-
-        public void Dispose()
-        {
-            if (Directory.Exists(Path)) { Directory.Delete(Path, recursive: true); }
         }
     }
 }

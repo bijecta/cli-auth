@@ -5,15 +5,15 @@ using Bijecta.CliAuth.Storage.Windows;
 using Bijecta.CliAuth.Storage.Windows.Internal;
 using Bijecta.CliAuth.StorageTests;
 using Microsoft.Extensions.Time.Testing;
+using static Bijecta.CliAuth.KeyringTests.KeyringTestHelpers;
 
 namespace Bijecta.CliAuth.KeyringTests;
 
-// The shared store behaviour against the Windows store with real DPAPI; skipped on other OSes.
+// The shared store behaviour against the Windows store with real DPAPI; skipped on other OSes. Nothing needs cleaning
+// up: store.key lives in the store directory, which the base class removes.
 [Trait("Category", "Keyring")]
-public sealed class DpapiStoreConformanceTests : TokenStoreConformance, IAsyncDisposable
+public sealed class DpapiStoreConformanceTests : TokenStoreConformance
 {
-    private readonly List<DpapiTokenStore> _stores = [];
-
     protected override PersistenceMode ExpectedMode => PersistenceMode.Protected;
 
     protected override string RecordFileName(SessionKey key) => key.Value + ".session";
@@ -27,22 +27,7 @@ public sealed class DpapiStoreConformanceTests : TokenStoreConformance, IAsyncDi
         }
         KeyringTestSupport.RequireAvailable(await DpapiTokenStore.ProbeAsync(TestContext.Current.CancellationToken));
         var store = new DpapiTokenStore(directory);
-        _stores.Add(store);
         return (store, store);
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (!OperatingSystem.IsWindows()) { return; }
-        foreach (var store in _stores)
-        {
-            // The base class removes its temporary directory, and store.key with it, before this runs; deleting the
-            // key then would recreate the directory for the store-wide lease.
-            if (Directory.Exists(store.StorageDirectory))
-            {
-                await store.DeleteStoreKeyAsync(TestContext.Current.CancellationToken);
-            }
-        }
     }
 }
 
@@ -53,16 +38,11 @@ public sealed class DpapiStoreTests
     private const int ErrorAccessDenied = 5;
     private const int ErrorInvalidData = 13;
     private const int NteBadData = unchecked((int)0x80090005);
+    private const int NteBadKeyState = unchecked((int)0x8009000B);
+    private const string DirectoryPrefix = "bijecta-dpapi-";
 
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
     private static readonly SessionKey Key = new(new string('d', 64));
-
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    private static StoredSession Session() =>
-        new(1, Guid.NewGuid(), SessionLifecycleState.Active,
-            new AccessToken("synthetic-access", DateTimeOffset.UtcNow.AddMinutes(10), ["openid"]),
-            "synthetic-refresh", new Uri("https://issuer.example.test/realm"), "cli", "synthetic-subject");
 
     [Fact]
     public async Task ProbeReportsAvailable()
@@ -85,7 +65,7 @@ public sealed class DpapiStoreTests
             Assert.Skip("Windows DPAPI only.");
             return;
         }
-        using var directory = new TemporaryDirectory();
+        using var directory = new TemporaryDirectory(DirectoryPrefix);
         byte[]? rawKey = null;
         // Real DPAPI, observed: the recorder copies the 32-byte key the protector hands to CryptProtectData.
         DpapiTransform recordingProtect = (byte[] input, out int error) =>
@@ -111,6 +91,7 @@ public sealed class DpapiStoreTests
             // Another instance unprotects the key with real DPAPI and reads the record.
             var reader = new DpapiTokenStore(directory.Path);
             Assert.NotNull(await reader.ReadAsync(Key, Ct));
+            Assert.Equal("DpapiTokenStore (protected)", reader.ToString());
         }
         finally
         {
@@ -119,21 +100,84 @@ public sealed class DpapiStoreTests
         Assert.False(File.Exists(Path.Combine(directory.Path, KeyFileName)));
     }
 
+    // A store.key that real DPAPI rejects, as for a copied directory, a new machine, or another user's blob, is
+    // definitively not found: the record reads as StorageCorrupt and the next write replaces the key (one login).
     [Fact]
-    public void ConstructingOnAnotherOsIsStorageUnavailable()
+    [SupportedOSPlatform("windows")]
+    public async Task ForeignOrDamagedKeyFileIsNotFoundAndLoginRecovers()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Windows DPAPI only.");
+            return;
+        }
+        KeyringTestSupport.RequireAvailable(await DpapiTokenStore.ProbeAsync(Ct));
+        using var directory = new TemporaryDirectory(DirectoryPrefix);
+        var path = Path.Combine(directory.Path, KeyFileName);
+        await new DpapiTokenStore(directory.Path).WriteAsync(Key, Session(), Ct);
+
+        // store.key is the 16-byte key id, then the DPAPI blob: dwVersion (4 bytes) and the provider GUID (16), then
+        // dwMasterKeyVersion (4) and the master-key GUID (16), so that GUID is at file offset 40..55.
+        foreach (var (name, damage) in new (string, Action<byte[]>)[]
+        {
+            ("payload byte near the end", contents => contents[^8] ^= 0x5A),
+            ("master-key GUID", contents => Guid.NewGuid().ToByteArray().CopyTo(contents, 16 + 24)),
+        })
+        {
+            var contents = await File.ReadAllBytesAsync(path, Ct);
+            Assert.True(contents.Length > 16 + 40, name);
+            var keyId = new Guid(contents.AsSpan(0, 16), bigEndian: true);
+            damage(contents);
+            // Overwriting keeps the file's private ACL.
+            await File.WriteAllBytesAsync(path, contents, Ct);
+
+            var status = (await new DpapiKeyProtector(directory.Path, null).LoadAsync(keyId, Ct)).Status.ToString();
+            Assert.True(status == "NotFound", $"Damaged {name}: lookup status {status}.");
+            var error = await Assert.ThrowsAsync<CliAuthException>(
+                () => new DpapiTokenStore(directory.Path).ReadAsync(Key, Ct).AsTask());
+            Assert.Equal(AuthErrorCode.StorageCorrupt, error.ErrorCode);
+
+            // Login writes the record again under a new key, readable by a fresh instance.
+            await new DpapiTokenStore(directory.Path).WriteAsync(Key, Session(), Ct);
+            Assert.NotEqual(keyId, await ReadKeyIdAsync(directory.Path));
+            Assert.NotNull(await new DpapiTokenStore(directory.Path).ReadAsync(Key, Ct));
+        }
+    }
+
+    [Fact]
+    public async Task ConstructingOnAnotherOsIsStorageUnavailable()
     {
         if (OperatingSystem.IsWindows())
         {
             Assert.Skip("macOS and Linux only.");
             return;
         }
-        var directory = Path.Combine(Path.GetTempPath(), "bijecta-dpapi-" + Guid.NewGuid().ToString("N"));
-#pragma warning disable CA1416 // Deliberately constructs the Windows store on another OS to check that it refuses.
+        var directory = Path.Combine(Path.GetTempPath(), DirectoryPrefix + Guid.NewGuid().ToString("N"));
+#pragma warning disable CA1416 // Deliberately uses the Windows store on another OS to check that it refuses.
         var error = Assert.Throws<CliAuthException>(() => new DpapiTokenStore(directory));
+        Assert.Equal(ProtectedStoreAvailability.ServiceMissing, await DpapiTokenStore.ProbeAsync(Ct));
 #pragma warning restore CA1416
         Assert.Equal(AuthErrorCode.StorageUnavailable, error.ErrorCode);
         Assert.Null(error.InnerException);
         Assert.False(Directory.Exists(directory));
+    }
+
+    // Annotated as well as guarded: the platform analyzer does not carry the guard into the lambda.
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public void InvalidDirectoryIsInvalidConfigurationOnWindows()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Windows only: elsewhere the OS check comes first.");
+            return;
+        }
+        foreach (var path in new[] { "", "   ", @"relative\dir" })
+        {
+            var error = Assert.Throws<CliAuthException>(() => new DpapiTokenStore(path));
+            Assert.Equal(AuthErrorCode.InvalidConfiguration, error.ErrorCode);
+            Assert.Null(error.InnerException);
+        }
     }
 
     // The tests below drive DpapiKeyProtector through its internal seam with substitute DPAPI operations, so they never
@@ -144,7 +188,7 @@ public sealed class DpapiStoreTests
     [Fact]
     public async Task StuckDpapiUnprotectIsStorageUnavailable()
     {
-        using var directory = new TemporaryDirectory();
+        using var directory = new TemporaryDirectory(DirectoryPrefix);
         var keyId = Guid.NewGuid();
         await NewProtector(directory.Path).SaveAsync(keyId, SyntheticKey(), Ct);
 
@@ -173,7 +217,7 @@ public sealed class DpapiStoreTests
     [Fact]
     public async Task StuckDpapiProtectIsStorageUnavailable()
     {
-        using var directory = new TemporaryDirectory();
+        using var directory = new TemporaryDirectory(DirectoryPrefix);
         var time = new ArmedTimeProvider();
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         try
@@ -182,7 +226,9 @@ public sealed class DpapiStoreTests
             var saving = stuck.SaveAsync(Guid.NewGuid(), SyntheticKey(), Ct).AsTask();
             await time.Armed.WaitAsync(Wait, Ct);
 
-            time.Advance(KeyringDeadline + TimeSpan.FromSeconds(1));
+            time.Advance(TimeSpan.FromSeconds(9));
+            Assert.False(saving.IsCompleted);
+            time.Advance(TimeSpan.FromSeconds(2));
 
             var error = await Assert.ThrowsAsync<CliAuthException>(() => saving.WaitAsync(Wait, Ct));
             Assert.Equal(AuthErrorCode.StorageUnavailable, error.ErrorCode);
@@ -196,9 +242,58 @@ public sealed class DpapiStoreTests
     }
 
     [Fact]
+    public async Task StuckProbeIsRefusedAfterTheDefaultDeadline()
+    {
+        var time = new ArmedTimeProvider();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            var probing = DpapiKeyProtector.ProbeAsync(time, Stuck(release), FakeUnprotect, Ct).AsTask();
+            await time.Armed.WaitAsync(Wait, Ct);
+
+            time.Advance(TimeSpan.FromSeconds(9));
+            Assert.False(probing.IsCompleted);
+            time.Advance(TimeSpan.FromSeconds(2));
+
+            Assert.Equal(ProtectedStoreAvailability.Refused, await probing.WaitAsync(Wait, Ct));
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+    }
+
+    [Fact]
+    public async Task ProbeOutcomes()
+    {
+        DpapiTransform failing = (byte[] _, out int error) =>
+        {
+            error = ErrorAccessDenied;
+            return null;
+        };
+        DpapiTransform otherBytes = (byte[] input, out int error) =>
+        {
+            error = 0;
+            return new byte[input.Length - 2];
+        };
+        DpapiTransform throwing = (byte[] _, out int _) => throw new DllNotFoundException("synthetic");
+        foreach (var (protect, unprotect, expected) in new (DpapiTransform, DpapiTransform, ProtectedStoreAvailability)[]
+        {
+            (FakeProtect, FakeUnprotect, ProtectedStoreAvailability.Available),
+            (failing, FakeUnprotect, ProtectedStoreAvailability.Refused),
+            (FakeProtect, failing, ProtectedStoreAvailability.Refused),
+            (FakeProtect, otherBytes, ProtectedStoreAvailability.Refused),
+            (throwing, FakeUnprotect, ProtectedStoreAvailability.Refused),
+        })
+        {
+            Assert.Equal(expected, await DpapiKeyProtector.ProbeAsync(new FakeTimeProvider(), protect, unprotect, Ct));
+        }
+    }
+
+    [Fact]
     public async Task KeyFileLookupOutcomes()
     {
-        using var directory = new TemporaryDirectory();
+        using var directory = new TemporaryDirectory(DirectoryPrefix);
         var keyId = Guid.NewGuid();
         Assert.Equal("NotFound", (await NewProtector(directory.Path).LoadAsync(keyId, Ct)).Status.ToString());
 
@@ -223,9 +318,10 @@ public sealed class DpapiStoreTests
         // Another key id's file is not this key's.
         Assert.Equal("NotFound", (await NewProtector(directory.Path).LoadAsync(Guid.NewGuid(), Ct)).Status.ToString());
 
-        // DPAPI rejecting the blob as invalid means the key is gone; any other failure is unavailable.
+        // DPAPI rejecting the blob as invalid, or as another user's or machine's, means the key is gone; any other
+        // failure is unavailable.
         foreach (var (code, expected) in new[] { (ErrorInvalidData, "NotFound"), (NteBadData, "NotFound"),
-            (ErrorAccessDenied, "Unavailable"), (0, "Unavailable") })
+            (NteBadKeyState, "NotFound"), (ErrorAccessDenied, "Unavailable"), (0, "Unavailable") })
         {
             var failing = NewProtector(directory.Path, unprotect: (byte[] _, out int error) =>
             {
@@ -236,10 +332,35 @@ public sealed class DpapiStoreTests
         }
     }
 
+    // Atomic writes never leave a malformed store.key, so only outside tampering can; it reads as not found and the next
+    // write replaces it, which costs one login instead of blocking every write.
+    [Fact]
+    public async Task MalformedKeyFileIsNotFoundAndReplaced()
+    {
+        using var directory = new TemporaryDirectory(DirectoryPrefix);
+        var path = Path.Combine(directory.Path, KeyFileName);
+        var keyId = Guid.NewGuid();
+        // A real save first, so the directory and file have their private permissions; overwriting keeps them.
+        await NewProtector(directory.Path).SaveAsync(keyId, SyntheticKey(), Ct);
+        var keyIdBytes = keyId.ToByteArray(bigEndian: true);
+        // Shorter than a key id, a key id without a blob, and one byte over the 1 MiB read bound.
+        foreach (var malformed in new byte[][] { keyIdBytes[..8], keyIdBytes,
+            [.. keyIdBytes, .. new byte[1024 * 1024 - 15]] })
+        {
+            await File.WriteAllBytesAsync(path, malformed, Ct);
+            Assert.Equal("NotFound", (await NewProtector(directory.Path).LoadAsync(keyId, Ct)).Status.ToString());
+
+            await NewProtector(directory.Path).SaveAsync(keyId, SyntheticKey(), Ct);
+            var found = await NewProtector(directory.Path).LoadAsync(keyId, Ct);
+            Assert.Equal("Found", found.Status.ToString());
+            Assert.Equal(SyntheticKey(), found.Key);
+        }
+    }
+
     [Fact]
     public async Task ProtectFailureIsStorageUnavailableAndWritesNoKeyFile()
     {
-        using var directory = new TemporaryDirectory();
+        using var directory = new TemporaryDirectory(DirectoryPrefix);
         var failing = NewProtector(directory.Path, protect: (byte[] _, out int error) =>
         {
             error = ErrorAccessDenied;
@@ -254,7 +375,7 @@ public sealed class DpapiStoreTests
     [Fact]
     public async Task DeleteRemovesTheKeyFileOnlyForItsKeyId()
     {
-        using var directory = new TemporaryDirectory();
+        using var directory = new TemporaryDirectory(DirectoryPrefix);
         var protector = NewProtector(directory.Path);
         var keyId = Guid.NewGuid();
         var path = Path.Combine(directory.Path, KeyFileName);
@@ -273,10 +394,6 @@ public sealed class DpapiStoreTests
         new(directory, null, new FakeTimeProvider(), protect ?? FakeProtect, unprotect ?? FakeUnprotect);
 
 #pragma warning restore CA1416
-
-    private static readonly TimeSpan KeyringDeadline = TimeSpan.FromSeconds(10);
-
-    private static byte[] SyntheticKey() => [.. Enumerable.Range(1, 32).Select(i => (byte)i)];
 
     // A reversible stand-in for DPAPI: a marker, then the input with every byte flipped.
     private static byte[]? FakeProtect(byte[] input, out int error)
@@ -303,30 +420,4 @@ public sealed class DpapiStoreTests
         error = ErrorAccessDenied;
         return null;
     };
-
-    // Signals once a timer (the keyring call's deadline) is armed, so the test advances the clock only after that.
-    private sealed class ArmedTimeProvider : FakeTimeProvider
-    {
-        private readonly TaskCompletionSource _armed = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        internal Task Armed => _armed.Task;
-
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-        {
-            var timer = base.CreateTimer(callback, state, dueTime, period);
-            _armed.TrySetResult();
-            return timer;
-        }
-    }
-
-    private sealed class TemporaryDirectory : IDisposable
-    {
-        internal string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(),
-            "bijecta-dpapi-" + Guid.NewGuid().ToString("N"));
-
-        public void Dispose()
-        {
-            if (Directory.Exists(Path)) { Directory.Delete(Path, recursive: true); }
-        }
-    }
 }

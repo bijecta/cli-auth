@@ -56,7 +56,7 @@ public sealed class SecretServiceTokenStore : ITokenStore, ISessionLockProvider
     /// <summary>
     /// Reports whether the Secret Service is usable: ServiceMissing when libsecret is missing, the Secret Service
     /// cannot be reached, or it has no default collection (and on another OS); NoSession without a D-Bus session bus
-    /// address; Locked when the default collection is locked; Refused on any other failure or after the keyring
+    /// (neither <c>DBUS_SESSION_BUS_ADDRESS</c> nor an existing <c>$XDG_RUNTIME_DIR/bus</c>); Locked when the default collection is locked; Refused on any other failure or after the keyring
     /// deadline; otherwise Available. Reads and writes no session or key, never prompts.
     /// </summary>
     public static ValueTask<ProtectedStoreAvailability> ProbeAsync(CancellationToken ct = default)

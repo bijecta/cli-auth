@@ -53,10 +53,14 @@ public sealed class DpapiTokenStore : ITokenStore, ISessionLockProvider
 
     /// <summary>
     /// Reports whether DPAPI works for the current user: Available when a protect/unprotect round trip of throwaway
-    /// bytes succeeds within the keyring deadline, otherwise Refused. Reads and writes no session or key, never prompts.
+    /// bytes succeeds within the keyring deadline, ServiceMissing on another OS, otherwise Refused. Reads and writes no
+    /// session or key, never prompts.
     /// </summary>
-    public static ValueTask<ProtectedStoreAvailability> ProbeAsync(CancellationToken ct = default) =>
-        DpapiKeyProtector.ProbeAsync(TimeProvider.System, Crypt32.Protect, Crypt32.Unprotect, ct);
+    public static ValueTask<ProtectedStoreAvailability> ProbeAsync(CancellationToken ct = default)
+    {
+        if (!OperatingSystem.IsWindows()) { return ValueTask.FromResult(ProtectedStoreAvailability.ServiceMissing); }
+        return DpapiKeyProtector.ProbeAsync(TimeProvider.System, Crypt32.Protect, Crypt32.Unprotect, ct);
+    }
 
     /// <summary>Acquires the matching per-session lease across instances and cooperating local processes.</summary>
     /// <remarks>Hold this lease across compound reads and mutations. Lock files are retained after release.</remarks>

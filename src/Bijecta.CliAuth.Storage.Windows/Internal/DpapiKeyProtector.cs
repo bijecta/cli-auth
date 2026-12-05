@@ -11,8 +11,11 @@ namespace Bijecta.CliAuth.Storage.Windows.Internal;
 /// and private-file checks as session records. Every DPAPI call runs through <see cref="KeyringCall"/>.
 /// </summary>
 /// <remarks>
-/// No file or another key id's file: NotFound. DPAPI rejecting the blob as invalid (<c>ERROR_INVALID_DATA</c>,
-/// <c>NTE_BAD_DATA</c>): NotFound. Any other DPAPI failure: Unavailable.
+/// No file or another key id's file: NotFound. DPAPI rejecting the blob as invalid or as another user's or machine's
+/// (<c>ERROR_INVALID_DATA</c>, <c>NTE_BAD_DATA</c>, <c>NTE_BAD_KEY_STATE</c>): NotFound, so a copied directory is
+/// replaced on the next write. Any other DPAPI failure: Unavailable. A malformed <c>store.key</c> (no blob after the
+/// key id, or larger than 1 MiB) is also NotFound and replaced on the next write: atomic writes never produce one, so
+/// only outside tampering can, and replacing it costs one login, whereas refusing would block every write.
 /// </remarks>
 [SupportedOSPlatform("windows")]
 internal sealed class DpapiKeyProtector : IStoreKeyProtector
@@ -152,7 +155,7 @@ internal sealed class DpapiKeyProtector : IStoreKeyProtector
         var key = _unprotect(blob, out var error);
         if (key is null)
         {
-            return error is Crypt32.ErrorInvalidData or Crypt32.NteBadData
+            return error is Crypt32.ErrorInvalidData or Crypt32.NteBadData or Crypt32.NteBadKeyState
                 ? new KeyLookup(KeyLookupStatus.NotFound, null)
                 : new KeyLookup(KeyLookupStatus.Unavailable, null);
         }

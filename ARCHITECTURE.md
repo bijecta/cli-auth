@@ -11,11 +11,11 @@ ID-token validation, and silent refresh are implemented. The plaintext file stor
 deletion, session listing, and private-location checks, verified on Ubuntu, Windows,
 and macOS. Libraries target `net10.0;net11.0` with C# 15 and stay Native AOT compatible.
 Keycloak, Duende IdentityServer, Auth0, and Microsoft Entra ID have passing provider
-runs (Okta is paused). Protected storage (milestone 3) is implemented: the
+runs (Okta is paused). Protected storage (milestone 3) is complete: the
 platform-neutral encrypted core and the public `DpapiTokenStore`, `KeychainTokenStore`,
 and `SecretServiceTokenStore` are tested against the real keyring on each OS, including
-cross-process races, and the sample uses protected storage by default. The milestone
-closes after its final hosted run. Remote revocation, HTTP, and DI integration remain future work.
+cross-process races, and the sample uses protected storage by default. Remote
+revocation, HTTP, and DI integration remain future work.
 See the [browser walkthrough](docs/usage/browser-login.md) and the
 [roadmap](docs/ROADMAP.md). Responsibilities below include that planned work.
 
@@ -37,9 +37,9 @@ flowchart BT
 |---|---|
 | `Bijecta.CliAuth.Core` | Configuration, browser/device flow orchestration, internal protocol adapters, session coordination, refresh, public contracts, memory storage |
 | `Bijecta.CliAuth.Storage.File` | Explicitly selected plaintext store (`FileTokenStore`): compact JSON records, staged atomic replacement, leases, logout, private-location checks |
-| `Bijecta.CliAuth.Storage.MacOS` | Protected store (`KeychainTokenStore`): protected store with encrypted records and the key in the login keychain |
-| `Bijecta.CliAuth.Storage.Linux` | Protected store (`SecretServiceTokenStore`): protected store with encrypted records and the key in the Secret Service through libsecret |
-| `Bijecta.CliAuth.Storage.Windows` | Protected store (`DpapiTokenStore`): protected store with encrypted records and the key in `store.key`, protected with DPAPI |
+| `Bijecta.CliAuth.Storage.MacOS` | Protected store (`KeychainTokenStore`): encrypted records, key in the login keychain |
+| `Bijecta.CliAuth.Storage.Linux` | Protected store (`SecretServiceTokenStore`): encrypted records, key in the Secret Service through libsecret |
+| `Bijecta.CliAuth.Storage.Windows` | Protected store (`DpapiTokenStore`): encrypted records, key in `store.key` protected with DPAPI |
 | `Bijecta.CliAuth.Extensions` | Optional DI registration and authenticated HTTP integration |
 
 The plaintext store is selected deliberately: the profile declares

@@ -1,12 +1,12 @@
 using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using System.Runtime.Versioning;
-using System.Text.Json;
 using Bijecta.CliAuth.Core;
 using Bijecta.CliAuth.Storage.MacOS;
 using Bijecta.CliAuth.Storage.MacOS.Internal;
 using Bijecta.CliAuth.StorageTests;
 using Microsoft.Extensions.Time.Testing;
+using static Bijecta.CliAuth.KeyringTests.KeyringTestHelpers;
 
 namespace Bijecta.CliAuth.KeyringTests;
 
@@ -51,16 +51,10 @@ public sealed class KeychainStoreTests
     private const int ErrSecInteractionNotAllowed = -25308;
     private const int ErrSecAuthFailed = -25293;
     private const int ErrSecNoDefaultKeychain = -25307;
+    private const string DirectoryPrefix = "bijecta-keychain-";
 
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
     private static readonly SessionKey Key = new(new string('e', 64));
-
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    private static StoredSession Session() =>
-        new(1, Guid.NewGuid(), SessionLifecycleState.Active,
-            new AccessToken("synthetic-access", DateTimeOffset.UtcNow.AddMinutes(10), ["openid"]),
-            "synthetic-refresh", new Uri("https://issuer.example.test/realm"), "cli", "synthetic-subject");
 
     [Fact]
     public async Task ProbeReportsAvailable()
@@ -86,7 +80,7 @@ public sealed class KeychainStoreTests
             return;
         }
         KeyringTestSupport.RequireAvailable(await KeychainTokenStore.ProbeAsync(Ct));
-        using var directory = new TemporaryDirectory();
+        using var directory = new TemporaryDirectory(DirectoryPrefix);
         await using var items = new KeychainItems();
         var store = items.NewStore(directory.Path);
         await store.WriteAsync(Key, Session(), Ct);
@@ -119,7 +113,7 @@ public sealed class KeychainStoreTests
             return;
         }
         KeyringTestSupport.RequireAvailable(await KeychainTokenStore.ProbeAsync(Ct));
-        using var directory = new TemporaryDirectory();
+        using var directory = new TemporaryDirectory(DirectoryPrefix);
         await using var items = new KeychainItems();
         await items.NewStore(directory.Path).WriteAsync(Key, Session(), Ct);
         var oldKeyId = await ReadKeyIdAsync(directory.Path);
@@ -146,7 +140,7 @@ public sealed class KeychainStoreTests
             Assert.Skip("Windows and Linux only.");
             return;
         }
-        var directory = Path.Combine(Path.GetTempPath(), "bijecta-keychain-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), DirectoryPrefix + Guid.NewGuid().ToString("N"));
 #pragma warning disable CA1416 // Deliberately uses the macOS store on another OS to check that it refuses.
         var error = Assert.Throws<CliAuthException>(() => new KeychainTokenStore(directory));
         Assert.Equal(ProtectedStoreAvailability.ServiceMissing, await KeychainTokenStore.ProbeAsync(Ct));
@@ -264,7 +258,9 @@ public sealed class KeychainStoreTests
             var deleting = stuck.DeleteAsync(Guid.NewGuid(), Ct).AsTask();
             await time.Armed.WaitAsync(Wait, Ct);
 
-            time.Advance(TimeSpan.FromSeconds(11));
+            time.Advance(TimeSpan.FromSeconds(9));
+            Assert.False(deleting.IsCompleted);
+            time.Advance(TimeSpan.FromSeconds(2));
 
             var error = await Assert.ThrowsAsync<CliAuthException>(() => deleting.WaitAsync(Wait, Ct));
             Assert.Equal(AuthErrorCode.StorageUnavailable, error.ErrorCode);
@@ -406,6 +402,61 @@ public sealed class KeychainStoreTests
         Assert.Null(error.InnerException);
     }
 
+    // A locked keychain, or one whose status cannot be read, is unavailable before any item call, so nothing prompts to
+    // unlock it.
+    [Theory]
+    [InlineData(0, 0u)]
+    [InlineData(0, 6u)]
+    [InlineData(ErrSecNoDefaultKeychain, 0u)]
+    [InlineData(ErrSecInteractionNotAllowed, 1u)]
+    public async Task LockedKeychainIsUnavailableWithoutAnItemCall(int status, uint keychainStatus)
+    {
+        var fake = new FakeKeychain { DefaultStatus = (status, keychainStatus) };
+        var keyId = Guid.NewGuid();
+        fake.Items[(Service, keyId.ToString("N"))] = SyntheticKey();
+        var protector = new KeychainKeyProtector(new FakeTimeProvider(), fake.Operations);
+
+        Assert.Equal("Unavailable", (await protector.LoadAsync(keyId, Ct)).Status.ToString());
+        var error = await Assert.ThrowsAsync<CliAuthException>(() => protector.SaveAsync(keyId, SyntheticKey(), Ct).AsTask());
+        Assert.Equal(AuthErrorCode.StorageUnavailable, error.ErrorCode);
+        Assert.Null(error.InnerException);
+        error = await Assert.ThrowsAsync<CliAuthException>(() => protector.DeleteAsync(keyId, Ct).AsTask());
+        Assert.Equal(AuthErrorCode.StorageUnavailable, error.ErrorCode);
+        Assert.Null(error.InnerException);
+
+        Assert.Equal(3, fake.StatusChecks);
+        Assert.Equal(0, fake.Reads);
+        Assert.Empty(fake.Added);
+        Assert.Empty(fake.Updated);
+        Assert.Equal(0, fake.Deletes);
+        Assert.Equal(SyntheticKey(), fake.Items[(Service, keyId.ToString("N"))]);
+    }
+
+    [Fact]
+    public async Task KeychainLockedBeforeTheDuplicateUpdateIsStorageUnavailable()
+    {
+        var fake = new FakeKeychain();
+        var keyId = Guid.NewGuid();
+        fake.Items[(Service, keyId.ToString("N"))] = [9, 9, 9];
+        var checks = 0;
+        var protector = new KeychainKeyProtector(new FakeTimeProvider(), fake.Operations with
+        {
+            // Unlocked for the add, locked by the time of the update.
+            DefaultStatus = (out uint s) =>
+            {
+                s = ++checks == 1 ? 1u : 0u;
+                return 0;
+            },
+        });
+
+        var error = await Assert.ThrowsAsync<CliAuthException>(() => protector.SaveAsync(keyId, SyntheticKey(), Ct).AsTask());
+        Assert.Equal(AuthErrorCode.StorageUnavailable, error.ErrorCode);
+        Assert.Equal(2, checks);
+        Assert.Single(fake.Added);
+        Assert.Empty(fake.Updated);
+        Assert.Equal(new byte[] { 9, 9, 9 }, fake.Items[(Service, keyId.ToString("N"))]);
+    }
+
     [Fact]
     public async Task ProbeOutcomes()
     {
@@ -447,7 +498,11 @@ public sealed class KeychainStoreTests
                 return 0;
             }, Ct).AsTask();
             await time.Armed.WaitAsync(Wait, Ct);
-            time.Advance(TimeSpan.FromSeconds(11));
+
+            time.Advance(TimeSpan.FromSeconds(9));
+            Assert.False(probing.IsCompleted);
+            time.Advance(TimeSpan.FromSeconds(2));
+
             Assert.Equal(ProtectedStoreAvailability.Refused, await probing.WaitAsync(Wait, Ct));
         }
         finally
@@ -457,14 +512,6 @@ public sealed class KeychainStoreTests
     }
 
 #pragma warning restore CA1416
-
-    private static byte[] SyntheticKey() => [.. Enumerable.Range(1, 32).Select(i => (byte)i)];
-
-    private static async Task<Guid> ReadKeyIdAsync(string directory)
-    {
-        using var storeFile = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(directory, "store.json"), Ct));
-        return Guid.ParseExact(storeFile.RootElement.GetProperty("keyId").GetString()!, "N");
-    }
 
     // `security find-generic-password` without -g or -w prints the item's attributes only, never its data.
     private static async Task<string> FindItemAttributesAsync(string account)
@@ -490,17 +537,25 @@ public sealed class KeychainStoreTests
         internal Dictionary<(string Service, string Account), byte[]> Items { get; } = [];
         internal List<(string Service, string Account, string Label, byte[] Data)> Added { get; } = [];
         internal List<(string Service, string Account, byte[] Data)> Updated { get; } = [];
+        internal (int Status, uint KeychainStatus) DefaultStatus { get; set; } = (0, 1); // An unlocked default keychain.
+        internal int StatusChecks { get; private set; }
+        internal int Reads { get; private set; }
+        internal int Deletes { get; private set; }
 
 #pragma warning disable CA1416 // A record of substitute operations; nothing here calls Security.framework.
-        internal KeychainOperations Operations => new(Read, Add, Update, Delete, (out uint status) =>
-        {
-            status = 1;
-            return 0;
-        });
+        internal KeychainOperations Operations => new(Read, Add, Update, Delete, Status);
 #pragma warning restore CA1416
+
+        private int Status(out uint keychainStatus)
+        {
+            StatusChecks++;
+            keychainStatus = DefaultStatus.KeychainStatus;
+            return DefaultStatus.Status;
+        }
 
         private int Read(string service, string account, out byte[]? data)
         {
+            Reads++;
             data = Items.TryGetValue((service, account), out var stored) ? stored.ToArray() : null;
             return data is null ? ErrSecItemNotFound : 0;
         }
@@ -521,33 +576,10 @@ public sealed class KeychainStoreTests
             return 0;
         }
 
-        private int Delete(string service, string account) =>
-            Items.Remove((service, account)) ? 0 : ErrSecItemNotFound;
-    }
-
-    // Signals once a timer (the keyring call's deadline) is armed, so the test advances the clock only after that.
-    private sealed class ArmedTimeProvider : FakeTimeProvider
-    {
-        private readonly TaskCompletionSource _armed = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        internal Task Armed => _armed.Task;
-
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        private int Delete(string service, string account)
         {
-            var timer = base.CreateTimer(callback, state, dueTime, period);
-            _armed.TrySetResult();
-            return timer;
-        }
-    }
-
-    private sealed class TemporaryDirectory : IDisposable
-    {
-        internal string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(),
-            "bijecta-keychain-" + Guid.NewGuid().ToString("N"));
-
-        public void Dispose()
-        {
-            if (Directory.Exists(Path)) { Directory.Delete(Path, recursive: true); }
+            Deletes++;
+            return Items.Remove((service, account)) ? 0 : ErrSecItemNotFound;
         }
     }
 }
