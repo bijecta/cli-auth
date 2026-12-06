@@ -1,0 +1,117 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Sockets;
+using System.Text.Json;
+using Bijecta.CliAuth.Core;
+using Bijecta.CliAuth.Example.Api;
+using Microsoft.AspNetCore.Builder;
+
+namespace Bijecta.CliAuth.ExampleTests;
+
+public sealed class ExampleApiTests : IAsyncLifetime
+{
+    private const string Mfa = "urn:example:mfa";
+    private WebApplication _app = null!;
+    private string _origin = null!;
+    private readonly HttpClient _http = new();
+
+    public async ValueTask InitializeAsync()
+    {
+        // A free loopback port per run; 5099 is only the default for `dotnet run`.
+        using var probe = new TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        var port = ((IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+        _origin = $"http://127.0.0.1:{port}";
+        _app = ExampleApi.Create(["--urls", _origin]);
+        await _app.StartAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _http.Dispose();
+        await _app.DisposeAsync();
+    }
+
+    private CliAuthenticator Authenticator() => new(
+        [new OidcProfile("example-tests", "work", new Uri(_origin + "/issuer"), "bijecta-example-cli",
+            persistence: PersistenceMode.MemoryOnly, allowLoopbackHttp: true)],
+        new MemoryTokenStore());
+
+    private static LoginOptions Device(params string[] acr) =>
+        new(LoginFlow.Device, (_, _) => Task.CompletedTask, acrValues: acr.Length == 0 ? null : acr);
+
+    private Task<HttpResponseMessage> GetAsync(string path, AccessToken token) =>
+        _http.SendAsync(new HttpRequestMessage(HttpMethod.Get, _origin + path)
+        {
+            Headers = { Authorization = new AuthenticationHeaderValue("Bearer", token.Value) }
+        }, TestContext.Current.CancellationToken);
+
+    [Fact(Timeout = 30_000)]
+    public async Task DiscoveryDescribesTheDeviceFlow()
+    {
+        using var reply = await _http.GetAsync(_origin + "/issuer/.well-known/openid-configuration", TestContext.Current.CancellationToken);
+        using var json = JsonDocument.Parse(await reply.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        var root = json.RootElement;
+        Assert.Equal(_origin + "/issuer", root.GetProperty("issuer").GetString());
+        Assert.Equal(_origin + "/issuer/device", root.GetProperty("device_authorization_endpoint").GetString());
+        Assert.Equal(_origin + "/issuer/token", root.GetProperty("token_endpoint").GetString());
+        Assert.Equal(_origin + "/issuer/keys", root.GetProperty("jwks_uri").GetString());
+        Assert.Contains("refresh_token", root.GetProperty("grant_types_supported").EnumerateArray().Select(e => e.GetString()));
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task DeviceLoginProducesATokenThatTheApiAccepts()
+    {
+        var auth = Authenticator();
+        var login = await auth.LoginAsync("work", Device(), TestContext.Current.CancellationToken);
+        Assert.Equal("example-user", login.Subject);
+        Assert.Equal("urn:example:basic", login.AuthenticationContext);
+
+        using var reply = await GetAsync("/me", await auth.GetAccessTokenAsync("work", TestContext.Current.CancellationToken));
+        Assert.Equal(HttpStatusCode.OK, reply.StatusCode);
+        using var json = JsonDocument.Parse(await reply.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("example-user", json.RootElement.GetProperty("subject").GetString());
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task ApiRejectsRequestsWithoutAToken()
+    {
+        using var reply = await _http.GetAsync(_origin + "/me", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, reply.StatusCode);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task AdminChallengesABasicLoginForMultiFactor()
+    {
+        var auth = Authenticator();
+        await auth.LoginAsync("work", Device(), TestContext.Current.CancellationToken);
+        using var reply = await GetAsync("/admin", await auth.GetAccessTokenAsync("work", TestContext.Current.CancellationToken));
+        Assert.Equal(HttpStatusCode.Unauthorized, reply.StatusCode);
+        Assert.Equal($"Bearer error=\"insufficient_user_authentication\", acr_values=\"{Mfa}\"",
+            Assert.Single(reply.Headers.WwwAuthenticate.Select(h => h.ToString())));
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task AdminAcceptsAMultiFactorLoginAndKeepsItAcrossRefresh()
+    {
+        var auth = Authenticator();
+        var login = await auth.LoginAsync("work", Device(Mfa), TestContext.Current.CancellationToken);
+        Assert.Equal(Mfa, login.AuthenticationContext);
+        var first = await auth.GetAccessTokenAsync("work", TestContext.Current.CancellationToken);
+        using (var reply = await GetAsync("/admin", first))
+        {
+            Assert.Equal(HttpStatusCode.OK, reply.StatusCode);
+        }
+
+        var renewed = await auth.RenewAccessTokenAsync("work", first, TestContext.Current.CancellationToken);
+        Assert.NotEqual(first.Value, renewed.Value);
+        using var again = await GetAsync("/admin", renewed);
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+
+        // The rotated refresh token also works, so rotation does not break the next renewal.
+        var third = await auth.RenewAccessTokenAsync("work", renewed, TestContext.Current.CancellationToken);
+        using var last = await GetAsync("/admin", third);
+        Assert.Equal(HttpStatusCode.OK, last.StatusCode);
+    }
+}
