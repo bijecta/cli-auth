@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Bijecta.CliAuth.Core;
 using Bijecta.CliAuth.ProviderTests.Harness;
 using Microsoft.Playwright;
@@ -14,6 +15,44 @@ public sealed class Auth0Scenarios(BrowserHost host, ITestOutputHelper output) :
 
     protected override ProviderDefinition Definition => Provider;
     protected override ILoginPage LoginPage { get; } = new Auth0LoginPage();
+
+    // Optional: the identifier of an Auth0 API (docs/providers/auth0.md). Unset, the scenario skips even when Auth0 is
+    // required, because the rest of the Auth0 tests do not need an API.
+    private const string AudienceVariable = "CLIAUTH_AUTH0_AUDIENCE";
+
+    [Fact(Timeout = 120_000)]
+    public async Task AudienceParameterYieldsAnAccessTokenForTheApi()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var settings = ResolveSettings();
+        var audience = Environment.GetEnvironmentVariable(AudienceVariable)?.Trim();
+        if (string.IsNullOrEmpty(audience))
+        {
+            Assert.Skip($"Set {AudienceVariable} to the identifier of an Auth0 API to run this test.");
+        }
+        await using var browser = await ProviderBrowser.CreateAsync(Host, LoginPage, settings, ct);
+        var profile = new OidcProfile("cliauth-provider-tests", "work", settings.Issuer, settings.ClientId, settings.Scopes,
+            PersistenceMode.MemoryOnly, new BrowserCallbackOptions(settings.CallbackPort), refreshAhead: Definition.RefreshAhead,
+            additionalAuthorizationParameters: [new("audience", audience)]);
+        var auth = new CliAuthenticator([profile], new MemoryTokenStore(), browser: browser);
+        await LoginAsync(auth, new LoginOptions(), browser, ct);
+        var access = await auth.GetAccessTokenAsync("work", ct);
+        // The token is the API's, not this client's: read its claims without validating, only to see who it is for.
+        Assert.Contains(audience, AudiencesOf(access.Value));
+    }
+
+    private static string[] AudiencesOf(string jwt)
+    {
+        var parts = jwt.Split('.');
+        Assert.Equal(3, parts.Length);
+        var payload = parts[1].Replace('-', '+').Replace('_', '/');
+        payload = payload.PadRight(payload.Length + (4 - payload.Length % 4) % 4, '=');
+        using var document = JsonDocument.Parse(Convert.FromBase64String(payload));
+        var aud = document.RootElement.GetProperty("aud");
+        return aud.ValueKind == JsonValueKind.Array
+            ? [.. aud.EnumerateArray().Select(value => value.GetString()!)]
+            : [aud.GetString()!];
+    }
 }
 
 // Auth0 Universal Login with the "Identifier + Password" authentication profile.

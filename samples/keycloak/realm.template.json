@@ -18,7 +18,7 @@
       "fullScopeAllowed": false,
       "redirectUris": ["http://127.0.0.1:43821/callback/"],
       "webOrigins": [],
-      "defaultClientScopes": ["basic"],
+      "defaultClientScopes": ["basic", "acr"],
       "optionalClientScopes": ["profile", "email", "offline_access"],
       "attributes": {
         "pkce.code.challenge.method": "S256",
@@ -38,7 +38,7 @@
       "fullScopeAllowed": false,
       "redirectUris": [],
       "webOrigins": [],
-      "defaultClientScopes": ["basic"],
+      "defaultClientScopes": ["basic", "acr"],
       "optionalClientScopes": ["profile", "email", "offline_access"],
       "attributes": {
         "oauth2.device.authorization.grant.enabled": "true"

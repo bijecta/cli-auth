@@ -12,6 +12,7 @@ public abstract class ProviderScenarios(BrowserHost host, ITestOutputHelper outp
     private const string ProfileName = "work";
 
     protected ITestOutputHelper Output => output;
+    protected BrowserHost Host => host;
     protected abstract ProviderDefinition Definition { get; }
     protected abstract ILoginPage LoginPage { get; }
 
@@ -164,7 +165,7 @@ public abstract class ProviderScenarios(BrowserHost host, ITestOutputHelper outp
         Assert.Equal(SessionStatusKind.Available, (await auth.GetStatusAsync(ProfileName, ct)).Kind);
     }
 
-    private async Task<LoginResult> LoginAsync(CliAuthenticator auth, LoginOptions options, ProviderBrowser? browser, CancellationToken ct)
+    private protected async Task<LoginResult> LoginAsync(CliAuthenticator auth, LoginOptions options, ProviderBrowser? browser, CancellationToken ct)
     {
         try { return await auth.LoginAsync(ProfileName, options, ct); }
         catch (CliAuthException error)

@@ -115,12 +115,43 @@ public sealed class BrowserIntegrationTests(KeycloakFixture fixture, ITestOutput
         Assert.Equal(SessionStatusKind.None, (await auth.GetStatusAsync("work", ct)).Kind);
     }
 
+    // Keycloak reports acr "1" (level of authentication 1) for a password login through the realm's "acr" client scope.
+    [Fact(Timeout = 90_000)]
+    public async Task RequestedAcrThatTheProviderReportsIsAccepted()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var browser = await PlaywrightSystemBrowser.CreateAsync(fixture);
+        var auth = Create(browser);
+        var login = await LoginAsync(auth, browser, new LoginOptions(acrValues: ["1"]), ct);
+        Assert.Equal("1", login.AuthenticationContext);
+        Assert.Equal(SessionStatusKind.Available, (await auth.GetStatusAsync("work", ct)).Kind);
+    }
+
+    // Keycloak treats acr_values as voluntary and does not know this value, so it signs the user in at level 1;
+    // Core compares acr strictly and rejects the login rather than store a session that misses the request.
+    [Fact(Timeout = 90_000)]
+    public async Task RequestedAcrThatTheProviderIgnoresFailsWithoutStoringASession()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var browser = await PlaywrightSystemBrowser.CreateAsync(fixture);
+        var auth = Create(browser);
+        var error = await Assert.ThrowsAsync<CliAuthException>(
+            () => LoginAsync(auth, browser, new LoginOptions(acrValues: ["urn:example:mfa"]), ct));
+        Assert.Equal(AuthErrorCode.AuthenticationRequirementNotMet, error.ErrorCode);
+        Assert.Equal(SessionStatusKind.None, (await auth.GetStatusAsync("work", ct)).Kind);
+        AssertCallbackPortReleased();
+    }
+
     private CliAuthenticator Create(PlaywrightSystemBrowser browser, string clientId = KeycloakFixture.ClientId) =>
         new([fixture.Profile(clientId)], new MemoryTokenStore(), browser: browser);
 
-    private async Task<LoginResult> LoginAsync(ICliAuthenticator auth, PlaywrightSystemBrowser browser, CancellationToken ct)
+    private async Task<LoginResult> LoginAsync(ICliAuthenticator auth, PlaywrightSystemBrowser browser, CancellationToken ct) =>
+        await LoginAsync(auth, browser, new LoginOptions(), ct);
+
+    private async Task<LoginResult> LoginAsync(ICliAuthenticator auth, PlaywrightSystemBrowser browser, LoginOptions options,
+        CancellationToken ct)
     {
-        try { return await auth.LoginAsync("work", new LoginOptions(), ct); }
+        try { return await auth.LoginAsync("work", options, ct); }
         catch
         {
             output.WriteLine($"Browser stage: {browser.Stage}");
