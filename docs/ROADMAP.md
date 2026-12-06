@@ -379,6 +379,11 @@ Progress (branch `milestone-5/core-requests`):
   recorded ones when present; a refreshed `acr` outside the accepted set fails with
   `ReauthenticationRequired` and keeps the stored session; `max_age` is not applied on refresh. Verified
   locally on net10.0 and net11.0; hosted CI pending.
+- [x] `ICliAuthenticator.RenewAccessTokenAsync(profile, rejected)`: under the session lock, refreshes when the
+  stored token is the rejected one (compared ordinally by value); returns the stored token without network
+  I/O when another caller already renewed. Environment tokens, signed-out sessions, and sessions without a
+  refresh token fail with `ReauthenticationRequired`; the acr check applies as for any refresh. Verified
+  locally on net10.0 and net11.0; hosted CI pending.
 
 Done when: the example CLI calls a protected API with automatic refresh, AOT-published,
 on all three OSes.
