@@ -15,6 +15,11 @@ public static class ExampleApi
         var builder = WebApplication.CreateBuilder(args);
         // `dotnet run -- --urls http://127.0.0.1:5099` overrides this default.
         var address = new Uri((builder.Configuration["urls"] ?? "http://127.0.0.1:5099").Split(';')[0]);
+        if (!address.IsLoopback || address.Scheme != Uri.UriSchemeHttp)
+        {
+            // The in-process test issuer is for loopback HTTP only.
+            throw new InvalidOperationException("The example API listens on loopback HTTP only.");
+        }
         builder.WebHost.UseUrls(address.GetLeftPart(UriPartial.Authority));
         var issuer = address.GetLeftPart(UriPartial.Authority) + TestIssuerEndpoints.Path;
 
@@ -22,10 +27,12 @@ public static class ExampleApi
         {
             // Discovery and keys come from the test issuer over HTTP, which is acceptable for loopback only.
             options.Authority = issuer;
-            options.RequireHttpsMetadata = false;
+            options.RequireHttpsMetadata = !address.IsLoopback;
             options.MapInboundClaims = false;
             options.TokenValidationParameters.ValidIssuer = issuer;
             options.TokenValidationParameters.ValidAudience = Audience;
+            // A small skew keeps the 120 s access token lifetime meaningful.
+            options.TokenValidationParameters.ClockSkew = TimeSpan.FromSeconds(5);
         });
         builder.Services.AddAuthorization();
 

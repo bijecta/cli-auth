@@ -7,7 +7,7 @@ namespace Bijecta.CliAuth.Example.Api.TestIssuer;
 
 /// <summary>
 /// A loopback OpenID provider for the example and CI only: it auto-approves every device login for one fixed user
-/// and keeps all state in memory. It is not a model for a real identity provider.
+/// and keeps all state in memory. It does not check client ids or refresh-token ownership. It is not a model for a real identity provider.
 /// </summary>
 public static class TestIssuerEndpoints
 {
@@ -45,6 +45,8 @@ public static class TestIssuerEndpoints
                 ["id_token_signing_alg_values_supported"] = new[] { SecurityAlgorithms.RsaSha256 },
             });
         });
+
+        group.MapGet("/verify", () => "Requests are auto-approved; there is nothing to do here.");
 
         group.MapGet("/keys", () =>
         {
