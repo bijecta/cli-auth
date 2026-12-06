@@ -50,9 +50,11 @@ HTTP and DI layer, then the first preview.
   `milestone-4/browser-check` (stacked on PR #20). On `milestone-4/environment-token`
   (stacked on the browser check), the `AccessToken` source and optional expiry and the
   environment-variable override for token acquisition, status, and listing are done locally.
-  Next: Task 8, the sample's environment token, `token --print`, and warnings, on the same
-  branch; push and open PR B for the
-  browser check when the maintainer asks, then wait for the seven hosted checks.
+  The sample's environment token (`BIJECTA_SAMPLE_TOKEN`), `token --print`, and login and
+  logout warnings are done locally on the same branch (Task 8). Next: Task 9, usage docs
+  for scripted token use and the environment override, then push and open the PR for the
+  environment token; push and open PR B for the browser check when the maintainer asks,
+  then wait for the seven hosted checks.
 
 ## Rules for every milestone
 
@@ -301,7 +303,18 @@ sessions, and scripts.
   [ADR 0009](decisions/0009-silent-refresh.md), "Environment-variable override". Verified
   locally (UnitTests on `net10.0` and `net11.0`; both solutions build with 0 warnings;
   format clean); hosted CI pending.
-- A token-printing API for scripts (`gh auth token` style).
+- [x] Token printing for scripts (`gh auth token` style), in the sample: `token --print`
+  writes only the raw access token and a newline to stdout; the JSON line (expiry, scopes,
+  `source`) goes to stderr, and exit codes are unchanged. Without `--print` the output is
+  as before plus `source`, never the token. Every persistent profile in the sample sets
+  `BIJECTA_SAMPLE_TOKEN` (not `demo`, which is memory-only); `login` and `logout` warn on
+  stderr when it is set, since it overrides the stored session for `token` and `status`.
+  The AOT smoke (both storage modes) checks the exact `--print` stdout with a trailing
+  newline in the variable, no stdout and exit 3 without a session or variable, no token
+  without `--print`, `EnvironmentOverride` in `list` (also over a corrupt record), the
+  logout warning, and that nothing is written to the protected store. Verified locally
+  (osx-arm64 AOT smoke red before the change, then passed; sample Release build 0
+  warnings; format clean); hosted CI pending. Usage docs are next.
 - [x] Custom `HttpClient` and proxy configuration for login and refresh (corporate proxies).
   Core part done: `CliAuthenticator` takes an optional `HttpMessageHandler` as its innermost
   transport for discovery, login, and refresh (remote revocation, still deferred, will use it)

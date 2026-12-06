@@ -8,6 +8,8 @@ using Bijecta.CliAuth.Storage.Linux;
 using Bijecta.CliAuth.Storage.MacOS;
 using Bijecta.CliAuth.Storage.Windows;
 
+const string TokenVariable = "BIJECTA_SAMPLE_TOKEN";
+
 var root = new RootCommand("Bijecta.CliAuth development sample. Storage is explicitly selected: process memory for demo; for the persistent commands, the OS-protected store by default or plaintext files with --storage plaintext.");
 var issuer = new Option<string>("--issuer") { Required = true, Description = "Exact OIDC issuer." };
 var clientId = new Option<string>("--client-id") { Required = true, Description = "Registered native public client ID." };
@@ -40,14 +42,15 @@ var profiles = new Option<string[]>("--profile")
 };
 
 // Every command that reads a stored session must describe the same profile: the session key covers it.
-OidcProfile Profile(ParseResult parse, string name, PersistenceMode persistence)
+OidcProfile Profile(ParseResult parse, string name, PersistenceMode persistence, bool environment = false)
 {
     if (!Uri.TryCreate(parse.GetValue(issuer), UriKind.Absolute, out var issuerUri))
     {
         throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
     }
     return new OidcProfile("bijecta-sample", name, issuerUri, parse.GetValue(clientId)!, parse.GetValue(scopes),
-        persistence, new BrowserCallbackOptions(parse.GetValue(port)), parse.GetValue(allowHttp));
+        persistence, new BrowserCallbackOptions(parse.GetValue(port)), parse.GetValue(allowHttp),
+        accessTokenEnvironmentVariable: environment ? TokenVariable : null);
 }
 
 // A proxy goes in as a host-owned innermost transport; Core keeps its own deadlines, size bounds, origin checks, and
@@ -101,7 +104,7 @@ LoginOptions Options(ParseResult parse) => ChooseFlow(parse) switch
         "plaintext" => (PersistenceMode.Plaintext, (ITokenStore)new FileTokenStore(directory)),
         _ => throw new CliAuthException(AuthErrorCode.InvalidConfiguration) // Unreachable: the parser rejects others.
     };
-    var configured = names.Select(name => Profile(parse, name, persistence)).ToArray();
+    var configured = names.Select(name => Profile(parse, name, persistence, environment: true)).ToArray();
     var handler = ProxyHandler(parse);
     try
     {
@@ -111,6 +114,16 @@ LoginOptions Options(ParseResult parse) => ChooseFlow(parse) switch
     {
         handler?.Dispose();
         throw;
+    }
+}
+
+// The environment token overrides the stored session for token and status; login and logout still work on the store,
+// so they warn when the override would hide the result.
+void WarnIfEnvironmentToken()
+{
+    if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(TokenVariable)))
+    {
+        Console.Error.WriteLine($"Warning: {TokenVariable} is set and overrides the stored session for token and status.");
     }
 }
 
@@ -152,6 +165,7 @@ login.SetAction((parse, cancellationToken) => Run(async () =>
     var (auth, profile, handler) = Persistent(parse);
     using var _ = handler;
     var options = Options(parse);
+    WarnIfEnvironmentToken();
     if (Plaintext(parse)) { Console.WriteLine("Warning: tokens will be stored unencrypted in the storage directory."); }
     if (options.Flow == LoginFlow.Browser) { Console.WriteLine("Opening your browser."); }
     var result = await auth.LoginAsync(profile, options, cancellationToken);
@@ -171,14 +185,27 @@ status.SetAction((parse, cancellationToken) => Run(async () =>
     return 0;
 }, cancellationToken));
 
-var token = new Command("token", "Acquire an access token, refreshing it silently when near expiry; prints its expiry and scopes, never the token.");
-Add(token, storage, storageDir, profiles, issuer, clientId, scopes, port, allowHttp, proxy);
+var print = new Option<bool>("--print") { Description = "Write only the raw access token and a newline to stdout, for scripts; the expiry and scopes go to stderr." };
+var token = new Command("token", $"Acquire an access token, refreshing it silently when near expiry; prints its expiry and scopes, never the token unless --print is given (token to stdout, details to stderr). {TokenVariable}, when set, is used instead of the stored session.");
+Add(token, print, storage, storageDir, profiles, issuer, clientId, scopes, port, allowHttp, proxy);
 token.SetAction((parse, cancellationToken) => Run(async () =>
 {
     var (auth, profile, handler) = Persistent(parse);
     using var _ = handler;
     var result = await auth.GetAccessTokenAsync(profile, cancellationToken);
-    SampleOutput.Print(new(Action: "token", Profile: profile, ExpiresAtUtc: result.ExpiresAtUtc, GrantedScopes: result.GrantedScopes));
+    var output = new SampleOutput(Action: "token", Profile: profile, ExpiresAtUtc: result.ExpiresAtUtc,
+        GrantedScopes: result.GrantedScopes, Source: result.Source);
+    if (parse.GetValue(print))
+    {
+        // Only the token and a newline on stdout (not WriteLine: no CRLF on Windows); everything else on stderr.
+        Console.Out.Write(result.Value + "\n");
+        Console.Out.Flush();
+        SampleOutput.Print(output, Console.Error);
+    }
+    else
+    {
+        SampleOutput.Print(output);
+    }
     return 0;
 }, cancellationToken));
 
@@ -203,6 +230,7 @@ logout.SetAction((parse, cancellationToken) => Run(async () =>
 {
     var (auth, profile, handler) = Persistent(parse);
     using var _ = handler;
+    WarnIfEnvironmentToken();
     var result = await auth.LogoutAsync(profile, new LogoutOptions(), cancellationToken);
     SampleOutput.Print(new(Action: "logout", Profile: profile, LocalSessionRemoved: result.LocalSessionRemoved,
         RevocationOutcome: result.RevocationOutcome));

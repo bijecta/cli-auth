@@ -18,10 +18,11 @@ internal sealed record SampleOutput(
     bool? LocalSessionRemoved = null,
     RevocationOutcome? RevocationOutcome = null,
     AuthErrorCode? Error = null,
-    ProtectedStoreAvailability? Availability = null)
+    ProtectedStoreAvailability? Availability = null,
+    AccessTokenSource? Source = null)
 {
-    internal static void Print(SampleOutput output) =>
-        Console.WriteLine(JsonSerializer.Serialize(output, SampleJsonContext.Default.SampleOutput));
+    internal static void Print(SampleOutput output, TextWriter? writer = null) =>
+        (writer ?? Console.Out).WriteLine(JsonSerializer.Serialize(output, SampleJsonContext.Default.SampleOutput));
 }
 
 internal sealed record StatusOutput(SessionStatusKind Kind, DateTimeOffset? ExpiresAtUtc, string? Subject, string? Issuer)
