@@ -200,7 +200,7 @@ var result = await auth.LoginAsync("work",
 // result.AuthenticationContext is "mfa"; result.AuthenticatedAtUtc is the provider's auth_time.
 ```
 
-- `acrValues`: entries without whitespace, sent space-separated in the given order.
+- `acrValues`: entries must contain no whitespace or control characters; they are sent space-separated in the given order.
 - `maxAge`: whole seconds, 0 to 30 days. `ForceReauthentication` (`prompt=login`) stays a separate
   browser-flow option.
 - `claimsRequest`: one JSON object as text, at most 8 KiB, sent as the `claims` parameter. It
