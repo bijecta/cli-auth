@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 
 namespace Bijecta.CliAuth.Core;
 
@@ -73,5 +74,94 @@ internal static class ContractValidation
         }
 
         return Array.AsReadOnly(values.ToArray());
+    }
+
+    // Parameter names Core owns on the authorization, device, and token requests (milestone 5 design).
+    private static readonly HashSet<string> ReservedAuthorizationParameters = new(StringComparer.Ordinal)
+    {
+        "client_id", "redirect_uri", "response_type", "scope", "state", "nonce", "code_challenge",
+        "code_challenge_method", "prompt", "login_hint", "acr_values", "max_age", "claims", "grant_type", "code",
+        "code_verifier", "refresh_token", "device_code", "request", "request_uri"
+    };
+
+    internal const int MaxClaimsRequestBytes = 8192;
+
+    internal static IReadOnlyList<string> AcrValues(IEnumerable<string>? values, AuthErrorCode code = AuthErrorCode.InvalidConfiguration)
+    {
+        var result = new List<string>();
+        foreach (var value in values ?? [])
+        {
+            // An acr_values entry is one space-delimited token.
+            if (string.IsNullOrEmpty(value) || value.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
+            {
+                throw new CliAuthException(code);
+            }
+            Identifier(value, code);
+            result.Add(value);
+        }
+
+        return Array.AsReadOnly(result.ToArray());
+    }
+
+    // max_age is whole seconds, from 0 (always reauthenticate) to 30 days.
+    internal static TimeSpan? MaxAge(TimeSpan? value, AuthErrorCode code = AuthErrorCode.InvalidConfiguration)
+    {
+        if (value is { } age && (age < TimeSpan.Zero || age > TimeSpan.FromDays(30) || age.Ticks % TimeSpan.TicksPerSecond != 0))
+        {
+            throw new CliAuthException(code);
+        }
+
+        return value;
+    }
+
+    // A single JSON object of at most 8 KiB (UTF-8). The text is never echoed in the exception.
+    internal static string? ClaimsRequest(string? value, AuthErrorCode code = AuthErrorCode.InvalidConfiguration)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var bytes = StrictUtf8.GetBytes(value);
+            if (bytes.Length <= MaxClaimsRequestBytes)
+            {
+                var reader = new Utf8JsonReader(bytes);
+                if (reader.Read() && reader.TokenType == JsonTokenType.StartObject)
+                {
+                    reader.Skip();
+                    // Default reader options reject a second top-level value, so only completion remains to check.
+                    if (!reader.Read())
+                    {
+                        return value;
+                    }
+                }
+            }
+        }
+        catch (Exception e) when (e is JsonException or EncoderFallbackException)
+        {
+        }
+
+        throw new CliAuthException(code);
+    }
+
+    internal static IReadOnlyList<KeyValuePair<string, string>> AuthorizationParameters(
+        IEnumerable<KeyValuePair<string, string>>? parameters, AuthErrorCode code = AuthErrorCode.InvalidConfiguration)
+    {
+        var result = new List<KeyValuePair<string, string>>();
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (name, value) in parameters ?? [])
+        {
+            // URL-safe names only; Core-owned names and duplicates are rejected.
+            if (string.IsNullOrEmpty(name) || name.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.')) ||
+                ReservedAuthorizationParameters.Contains(name) || !names.Add(name))
+            {
+                throw new CliAuthException(code);
+            }
+            result.Add(new(name, Identifier(value, code)));
+        }
+
+        return Array.AsReadOnly(result.ToArray());
     }
 }

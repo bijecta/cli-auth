@@ -11,9 +11,11 @@ internal static class CoreTestData
         IEnumerable<string>? scopes = null, BrowserCallbackOptions? callback = null,
         bool allowLoopbackHttp = false, TimeSpan? margin = null,
         PersistenceMode persistence = PersistenceMode.MemoryOnly, TimeSpan? refreshAhead = null,
-        string? tokenVariable = null) =>
+        string? tokenVariable = null, IEnumerable<string>? acrValues = null, TimeSpan? maxAge = null,
+        string? claims = null, IEnumerable<KeyValuePair<string, string>>? parameters = null) =>
         new(application, name, new Uri(issuer), client, scopes, persistence, callback, allowLoopbackHttp, margin,
-            refreshAhead: refreshAhead, accessTokenEnvironmentVariable: tokenVariable);
+            refreshAhead: refreshAhead, accessTokenEnvironmentVariable: tokenVariable,
+            acrValues: acrValues, maxAge: maxAge, claimsRequest: claims, additionalAuthorizationParameters: parameters);
 
     internal static StoredSession Session(DateTimeOffset? expiry = null, string? refresh = "synthetic-refresh",
         SessionLifecycleState state = SessionLifecycleState.Active, long generation = 0) =>

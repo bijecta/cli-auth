@@ -40,7 +40,8 @@ internal sealed class DeviceAuthenticationProtocol
             Address = provider.DeviceAuthorizationEndpoint!.AbsoluteUri,
             ClientId = profile.ClientId,
             ClientCredentialStyle = ClientCredentialStyle.PostBody,
-            Scope = string.Join(' ', profile.Scopes)
+            Scope = string.Join(' ', profile.Scopes),
+            Parameters = DeviceRequestParameters(profile, options)
         }, ct).ConfigureAwait(false);
         using var authorizationReply = response.HttpResponse;
         CheckTransport(response, ct);
@@ -79,7 +80,8 @@ internal sealed class DeviceAuthenticationProtocol
                     Address = provider.TokenEndpoint.AbsoluteUri,
                     ClientId = profile.ClientId,
                     ClientCredentialStyle = ClientCredentialStyle.PostBody,
-                    DeviceCode = deviceCode
+                    DeviceCode = deviceCode,
+                    Parameters = AuthenticationRequest.Additional(profile)
                 }, transaction).ConfigureAwait(false);
                 using var tokenReply = tokens.HttpResponse;
                 EnsureActive();
@@ -122,6 +124,13 @@ internal sealed class DeviceAuthenticationProtocol
                 throw new CliAuthException(AuthErrorCode.LoginTimedOut);
             }
         }
+    }
+
+    private static Parameters DeviceRequestParameters(OidcProfile profile, LoginOptions options)
+    {
+        var parameters = new Parameters();
+        AuthenticationRequest.AddLoginParameters(parameters, profile, options);
+        return parameters;
     }
 
     private static void CheckTransport(ProtocolResponse response, CancellationToken ct)

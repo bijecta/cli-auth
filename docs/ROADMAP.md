@@ -362,6 +362,13 @@ Help the CLI call APIs once login works.
 - A System.CommandLine example CLI calling a real API, with `login`, `logout`,
   `status`, `list`, and `token` commands.
 
+Progress (branch `milestone-5/core-requests`):
+
+- [x] Authorization request options: profile and login `acr_values`, `max_age`, and `claims`
+  (browser and device), plus host-chosen `additionalAuthorizationParameters` (for example Auth0's
+  `audience`) on the authorization, device, and refresh requests. Validated locally; none is part
+  of the session key. Verified locally on net10.0 and net11.0; hosted CI pending.
+
 Done when: the example CLI calls a protected API with automatic refresh, AOT-published,
 on all three OSes.
 
