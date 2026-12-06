@@ -50,6 +50,7 @@ public sealed class AuthenticationContextTests
         var error = await Assert.ThrowsAsync<CliAuthException>(() => LoginAsync(f, device, acrValues: Requested));
         Assert.Equal(AuthErrorCode.AuthenticationRequirementNotMet, error.ErrorCode);
         Assert.Equal("Run explicit login with requirements the provider supports.", error.RetryGuidance);
+        Assert.Equal("The login's authentication context class did not satisfy the request.", error.Message);
         Assert.DoesNotContain("urn:", error.Message, StringComparison.OrdinalIgnoreCase);
         await AssertStoreEmptyAsync(f);
     }
@@ -71,11 +72,13 @@ public sealed class AuthenticationContextTests
         stale.AuthTime = stale.Time.GetUtcNow().AddSeconds(-301 - 60 + elapsed);
         var error = await Assert.ThrowsAsync<CliAuthException>(() => LoginAsync(stale, device, maxAge: maxAge));
         Assert.Equal(AuthErrorCode.AuthenticationRequirementNotMet, error.ErrorCode);
+        Assert.Equal("The login was not recent enough for the requested maximum age.", error.Message);
         await AssertStoreEmptyAsync(stale);
 
         using var missing = new BrowserFixture();
         error = await Assert.ThrowsAsync<CliAuthException>(() => LoginAsync(missing, device, maxAge: maxAge));
         Assert.Equal(AuthErrorCode.AuthenticationRequirementNotMet, error.ErrorCode);
+        Assert.Equal("The login was not recent enough for the requested maximum age.", error.Message);
         await AssertStoreEmptyAsync(missing);
     }
 

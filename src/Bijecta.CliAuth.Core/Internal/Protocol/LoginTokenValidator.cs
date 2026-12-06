@@ -99,7 +99,7 @@ internal sealed class LoginTokenValidator(TimeProvider _time, ProviderDiscovery 
     {
         if (acrValues.Count > 0 && (context.Acr is null || !acrValues.Contains(context.Acr, StringComparer.Ordinal)))
         {
-            throw new CliAuthException(AuthErrorCode.AuthenticationRequirementNotMet);
+            throw CliAuthException.AcrNotMet();
         }
 
         if (maxAge is { } age)
@@ -108,7 +108,7 @@ internal sealed class LoginTokenValidator(TimeProvider _time, ProviderDiscovery 
             if (context.AuthTime is not { } authTime ||
                 (_time.GetUtcNow() - authTime).TotalSeconds > age.TotalSeconds + 60)
             {
-                throw new CliAuthException(AuthErrorCode.AuthenticationRequirementNotMet);
+                throw CliAuthException.MaxAgeNotMet();
             }
         }
 
