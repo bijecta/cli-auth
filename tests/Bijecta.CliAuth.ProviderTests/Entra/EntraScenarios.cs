@@ -28,6 +28,21 @@ public sealed class EntraScenarios(BrowserHost host, ITestOutputHelper output) :
         new("cliauth-provider-tests", "work", settings.Issuer, clientId, settings.Scopes, PersistenceMode.MemoryOnly,
             new BrowserCallbackOptions(settings.CallbackPort), allowedEndpointOrigins: [VerificationOrigin],
             refreshAhead: Provider.RefreshAhead);
+
+    // Requests client capabilities (CP1, "can handle claims challenges") for the access token. Entra accepts the
+    // request and the login still succeeds; the token's own claims are not asserted.
+    [Fact(Timeout = 120_000)]
+    public async Task ClaimsRequestForClientCapabilitiesStillSignsIn()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var settings = ResolveSettings();
+        await using var browser = await ProviderBrowser.CreateAsync(Host, LoginPage, settings, ct);
+        var auth = new CliAuthenticator([CreateProfile(settings, settings.ClientId)], new MemoryTokenStore(), browser: browser);
+        var options = new LoginOptions(claimsRequest: """{"access_token":{"xms_cc":{"values":["cp1"]}}}""");
+        var login = await LoginAsync(auth, options, browser, ct);
+        Assert.False(string.IsNullOrWhiteSpace(login.Subject));
+        Assert.Equal(SessionStatusKind.Available, (await auth.GetStatusAsync("work", ct)).Kind);
+    }
 }
 
 // The Microsoft sign-in pages at login.microsoftonline.com. Several pages are optional ("Stay signed in?", the account

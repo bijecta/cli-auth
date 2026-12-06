@@ -118,9 +118,10 @@ new OidcProfile("<application>", "<profile>", new Uri("https://<tenant>.<region>
 
 Grant the application access to the API and list any API scopes in `scopes`. The parameter is not part of the
 session key; after you change it, log in again to get a token for the new audience. The library does not decode
-the access token. Whether the access token's `aud` contains the identifier is checked by the provider workflow
-once the example CLI lands, so the compatibility table keeps its cells until a hosted run
-([ADR 0010](../decisions/0010-provider-compatibility.md) section 6).
+the access token. The provider test `AudienceParameterYieldsAnAccessTokenForTheApi` decodes the token's payload
+without validating it (it is the API's token) and asserts that `aud` contains the identifier. It needs
+`CLIAUTH_AUTH0_AUDIENCE` (see below) and skips while that is unset. The compatibility table keeps its cells until
+a hosted run ([ADR 0010](../decisions/0010-provider-compatibility.md) section 6).
 
 ## Integration test variables
 
@@ -131,6 +132,7 @@ once the example CLI lands, so the compatibility table keeps its cells until a h
 | `CLIAUTH_AUTH0_DEVICE_CLIENT_ID` | Device application |
 | `CLIAUTH_AUTH0_USERNAME`, `CLIAUTH_AUTH0_PASSWORD` | Dedicated database-connection test user, MFA off |
 | `CLIAUTH_AUTH0_CALLBACK_PORT` | The registered port (43823 in the workflow) |
+| `CLIAUTH_AUTH0_AUDIENCE` | Optional: the identifier of the Auth0 API created below; the audience test skips without it |
 
 Locally, keep them in `.env.auth0` at the repository root (ignored by Git) and export each line literally, because
 a generated password may contain shell characters such as `&`:
@@ -140,6 +142,11 @@ while IFS='=' read -r k v; do [ -n "$k" ] && export "$k=$v"; done < .env.auth0
 ```
 
 Consent denial is skipped: first-party applications are not asked for consent.
+
+To run the audience test, create an API in Auth0 (**Applications → APIs → Create API**, any identifier such as
+`https://cliauth-tests.example`, RS256 signing, so access tokens are JWTs). Under the API's **Application Access**,
+authorize the browser application for user access. Set `CLIAUTH_AUTH0_AUDIENCE` to the identifier: locally in
+`.env.auth0`, and in the hosted workflow as a secret of the `providers` environment.
 
 ## Security notes
 

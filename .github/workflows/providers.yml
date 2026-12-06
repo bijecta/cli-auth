@@ -38,6 +38,8 @@ jobs:
       CLIAUTH_AUTH0_DEVICE_CLIENT_ID: ${{ secrets.CLIAUTH_AUTH0_DEVICE_CLIENT_ID }}
       CLIAUTH_AUTH0_USERNAME: ${{ secrets.CLIAUTH_AUTH0_USERNAME }}
       CLIAUTH_AUTH0_PASSWORD: ${{ secrets.CLIAUTH_AUTH0_PASSWORD }}
+      # Optional: the identifier of an Auth0 API. The audience scenario skips while it is unset.
+      CLIAUTH_AUTH0_AUDIENCE: ${{ secrets.CLIAUTH_AUTH0_AUDIENCE }}
       # The registered loopback callback port (docs/providers/auth0.md); not a secret.
       CLIAUTH_AUTH0_CALLBACK_PORT: "43823"
       CLIAUTH_ENTRA_ISSUER: ${{ secrets.CLIAUTH_ENTRA_ISSUER }}

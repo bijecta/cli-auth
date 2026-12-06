@@ -86,6 +86,13 @@ files with `--storage plaintext`, and `probe` reports whether this OS's protecte
 is usable.
 `ListSessionsAsync` reports every configured profile's status.
 
+## Example
+
+[`samples/Bijecta.CliAuth.Example.Cli`](samples/Bijecta.CliAuth.Example.Cli) is a System.CommandLine tool that signs in
+and calls a protected API with automatic refresh and step-up handling; it publishes with Native AOT.
+[`samples/Bijecta.CliAuth.Example.Api`](samples/Bijecta.CliAuth.Example.Api) is the API it calls, with a loopback test
+issuer, so the pair runs without a hosted provider. See the [HTTP and DI guide](docs/usage/http-and-di.md).
+
 ## Provider compatibility
 
 | Provider | Browser | Device | Refresh | Guide |
@@ -104,9 +111,8 @@ out of scope.
 ## Roadmap
 
 The [roadmap](docs/ROADMAP.md) lists the ordered milestones. Done: an AOT guard, silent
-refresh, provider compatibility, and protected storage. Next: login ergonomics (device
-login over SSH, a token override for scripts), the HTTP/DI integration layer, and then a
-first preview release.
+refresh, provider compatibility, protected storage, and login ergonomics. The HTTP/DI
+integration layer and the example CLI are in review (milestone 5). Next: a first preview release.
 
 The first preview is to store tokens in protected storage by default (the sample
 already does); plaintext files stay an explicit opt-in. Workers, client credentials,

@@ -46,12 +46,13 @@ HTTP and DI layer, then the first preview.
   47661460620), all seven checks green; `main` is at `e35c596`. Decided 2026-12-06 with the
   maintainer: one account per profile, `AccessToken` gains a source and an optional expiry
   (pre-1.0 breaking change), and an environment-variable override reported as its own status kind.
-- Milestone 5 (integration layer) is in progress, delivered as three PRs: A, Core (branch
-  `milestone-5/core-requests`: request options, authentication context, renewal, and their docs and
-  ADRs; complete locally, not yet pushed), B, Extensions (DI registration and the HTTP handler; branch
-  `milestone-5/extensions`, complete locally), and C,
-  the example CLI and API with its CI. The task plan is internal, in the parent workspace, outside Git.
-- **Next action:** open PR B (Extensions; PR A is open or merged first), then build the example (PR C).
+- Milestone 5 (integration layer): PR A, Core (`milestone-5/core-requests`), and PR B, Extensions
+  (`milestone-5/extensions`), are complete locally; PR C (`milestone-5/example`: example API and CLI, example
+  smoke in CI, and the provider checks for `acr`, `audience`, and claims requests) is committed locally and
+  not pushed. The task plan is internal, in the parent workspace, outside Git.
+- **Next action:** open PR C; merge it after hosted CI and a providers workflow run (which needs the maintainer
+  to add `CLIAUTH_AUTH0_AUDIENCE` to the `providers` environment, or the Auth0 audience test stays skipped); then
+  start milestone 6.
 
 ## Rules for every milestone
 
@@ -395,11 +396,15 @@ PR B, Extensions:
 PR C, example:
 
 - [x] Example API (`samples/Bijecta.CliAuth.Example.Api`) with a loopback test issuer (device flow, `acr`, refresh),
-  tested by `tests/Bijecta.CliAuth.ExampleTests`; example CLI and CI wiring still to do.
+  tested by `tests/Bijecta.CliAuth.ExampleTests`.
 - [x] Example CLI (`samples/Bijecta.CliAuth.Example.Cli`): device login, `call` with step-up exit 5, AOT-published;
   CI smoke on all three OSes (`.github/scripts/example-smoke.sh`, in the Native AOT job) added.
-- [ ] Provider workflow checks `audience` (Auth0), claims requests (Entra), and `acr` (Keycloak); the
-  compatibility table's "MFA request" cells change after those hosted runs.
+- [x] Real-provider checks: Keycloak `acr` met (`["1"]`) and ignored (`urn:example:mfa` gives
+  `AuthenticationRequirementNotMet`; the realm's clients now carry the `acr` client scope), Entra `xms_cc`
+  claims request, and Auth0 `audience` (the access token's `aud`; skips until `CLIAUTH_AUTH0_AUDIENCE` is set).
+  Not run on a hosted runner yet (no Docker locally).
+- [ ] Hosted evidence for PR C: required checks green and a providers workflow run; then the compatibility
+  table's "MFA request" cells change.
 
 Done when: the example CLI calls a protected API with automatic refresh, AOT-published,
 on all three OSes.

@@ -32,6 +32,7 @@ section 5).
   detects an ignored request (it fails the login with `AuthenticationRequirementNotMet`) and matches `acr`
   strictly, so a ✅ also means the provider echoed the requested value
   ([ADR 0010](../decisions/0010-provider-compatibility.md) section 6). Cells stay "not tested" until a hosted run.
+  The checks exist: Keycloak (`acr` met and ignored), Entra (`claims` request), and Auth0 (`audience`).
 
 ## Tested against
 

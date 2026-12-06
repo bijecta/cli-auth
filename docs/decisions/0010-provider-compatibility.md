@@ -264,7 +264,10 @@ name or branch enters Core (section 1 and ADR 0001).
   (Duende does not advertise it, section 2); the returned claim decides. Per-provider results (Keycloak with
   `acr` requested and met, requested and ignored; Entra with a claims request; Auth0 with `audience`) come with
   the example CLI and its provider workflow, and the compatibility table's "MFA request" cells change only
-  after a hosted run (section 1).
+  after a hosted run (section 1). The checks are in place and have not run on hosted CI yet: Keycloak `acr`
+  met and ignored (`BrowserIntegrationTests`; the realm's clients carry the `acr` client scope so Keycloak emits
+  the claim), Entra with `xms_cc` (`EntraScenarios`), and Auth0 with `audience` (`Auth0Scenarios`, which skips
+  until `CLIAUTH_AUTH0_AUDIENCE` is set).
 
 ### Alternatives considered
 
