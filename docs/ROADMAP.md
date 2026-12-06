@@ -381,6 +381,8 @@ PR A, Core (branch `milestone-5/core-requests`; verified locally on `net10.0` an
 
 PR B, Extensions:
 
+- [x] Step-up challenge parsing: RFC 9470 and Entra claims challenges into `StepUpChallenge` and
+  `StepUpRequiredException` (new `ExtensionsTests` project).
 - [ ] `AddCliAuth` with source-generated configuration binding.
 - [ ] Token-attaching HTTP handler: origin allow-list, one renewal after a plain 401, step-up challenges as
   `StepUpRequiredException`.
