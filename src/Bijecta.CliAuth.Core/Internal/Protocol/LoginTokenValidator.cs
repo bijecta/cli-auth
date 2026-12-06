@@ -38,19 +38,21 @@ internal sealed class LoginTokenValidator(TimeProvider _time, ProviderDiscovery 
         var root = json.RootElement;
         var token = ParseAccessToken(root, grantedScopes, grantedScopes, started);
         var refresh = OptionalRefreshToken(root);
+        AuthenticationContext? context = null;
         if (root.TryGetProperty("id_token", out _))
         {
             var idToken = ProtocolJson.Required(root, "id_token");
-            var (refreshed, _) = await ValidateIdTokenAsync(profile, provider, idToken, token.Value, nonce: null, refreshing: true, ct)
+            var (refreshed, idContext) = await ValidateIdTokenAsync(profile, provider, idToken, token.Value, nonce: null, refreshing: true, ct)
                 .ConfigureAwait(false);
             if (!string.Equals(refreshed, subject, StringComparison.Ordinal))
             {
                 throw new CliAuthException(AuthErrorCode.ProtocolFailure);
             }
+            context = idContext;
         }
 
         ct.ThrowIfCancellationRequested();
-        return new ValidatedRefresh(token, refresh);
+        return new ValidatedRefresh(token, refresh, context);
     }
 
     private static AccessToken ParseAccessToken(JsonElement root, IReadOnlyList<string> allowedScopes,

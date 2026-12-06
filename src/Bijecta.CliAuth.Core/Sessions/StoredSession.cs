@@ -14,7 +14,9 @@ public sealed class StoredSession
     /// <summary>Creates a schema-checked envelope or credential-free lifecycle marker.</summary>
     public StoredSession(long generation, Guid epoch, SessionLifecycleState state,
         AccessToken? accessToken = null, string? refreshToken = null, Uri? issuer = null,
-        string? clientId = null, string? subject = null, int schemaVersion = CurrentSchemaVersion)
+        string? clientId = null, string? subject = null, int schemaVersion = CurrentSchemaVersion,
+        string? acr = null, IEnumerable<string>? amr = null, DateTimeOffset? authTime = null,
+        IEnumerable<string>? acceptedAcrValues = null)
     {
         if (schemaVersion != CurrentSchemaVersion)
         {
@@ -34,8 +36,13 @@ public sealed class StoredSession
             Issuer = ContractValidation.Issuer(issuer, allowLoopbackHttp: true, AuthErrorCode.InvalidRequest);
             ClientId = ContractValidation.Identifier(clientId, AuthErrorCode.InvalidRequest);
             Subject = ContractValidation.Identifier(subject, AuthErrorCode.InvalidRequest);
+            Acr = acr;
+            Amr = Array.AsReadOnly((amr ?? []).ToArray());
+            AuthTime = authTime?.ToUniversalTime();
+            AcceptedAcrValues = Array.AsReadOnly((acceptedAcrValues ?? []).ToArray());
         }
-        else if (accessToken is not null || refreshToken is not null || issuer is not null || clientId is not null || subject is not null)
+        else if (accessToken is not null || refreshToken is not null || issuer is not null || clientId is not null || subject is not null ||
+            acr is not null || amr is not null || authTime is not null || acceptedAcrValues is not null)
         {
             throw new CliAuthException(AuthErrorCode.InvalidRequest);
         }
@@ -70,6 +77,14 @@ public sealed class StoredSession
     public string? ClientId { get; }
     /// <summary>The validated subject; avoid including personal metadata in telemetry by default.</summary>
     public string? Subject { get; }
+    /// <summary>The authentication context class the last login or refresh recorded, if any.</summary>
+    public string? Acr { get; }
+    /// <summary>The authentication methods the last login or refresh recorded.</summary>
+    public IReadOnlyList<string> Amr { get; } = [];
+    /// <summary>When the user last authenticated, if the provider said.</summary>
+    public DateTimeOffset? AuthTime { get; }
+    /// <summary>The acr values the last login accepted; a refreshed acr must be one of them.</summary>
+    public IReadOnlyList<string> AcceptedAcrValues { get; } = [];
     /// <summary>Formats without tokens or account metadata.</summary>
     public override string ToString() => $"StoredSession ({State}, redacted)";
 }

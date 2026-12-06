@@ -16,7 +16,11 @@ internal static class SessionFileSerializer
     };
     private static readonly HashSet<string> CredentialFields = new(CommonFields, StringComparer.Ordinal)
     {
-        "issuer", "clientId", "subject", "accessToken", "refreshToken"
+        "issuer", "clientId", "subject", "accessToken", "refreshToken", "authentication"
+    };
+    private static readonly HashSet<string> AuthenticationFields = new(StringComparer.Ordinal)
+    {
+        "acr", "amr", "authTime", "acceptedAcrValues"
     };
     private static readonly HashSet<string> TokenFields = new(StringComparer.Ordinal)
     {
@@ -55,6 +59,16 @@ internal static class SessionFileSerializer
                 if (token.ObtainedAtUtc is { } obtained) { writer.WriteString("obtainedAtUtc", obtained); }
                 writer.WriteEndObject();
                 if (session.RefreshToken is not null) { writer.WriteString("refreshToken", session.RefreshToken); }
+                // Optional within schema version 1: written only when the provider stated any value (milestone 5).
+                if (session.Acr is not null || session.Amr.Count > 0 || session.AuthTime is not null || session.AcceptedAcrValues.Count > 0)
+                {
+                    writer.WriteStartObject("authentication");
+                    if (session.Acr is not null) { writer.WriteString("acr", session.Acr); }
+                    if (session.Amr.Count > 0) { WriteStrings(writer, "amr", session.Amr); }
+                    if (session.AuthTime is { } authTime) { writer.WriteString("authTime", authTime); }
+                    if (session.AcceptedAcrValues.Count > 0) { WriteStrings(writer, "acceptedAcrValues", session.AcceptedAcrValues); }
+                    writer.WriteEndObject();
+                }
             }
             writer.WriteEndObject();
         }
@@ -69,6 +83,18 @@ internal static class SessionFileSerializer
             CryptographicOperations.ZeroMemory(stream.GetBuffer());
         }
     }
+
+    private static void WriteStrings(Utf8JsonWriter writer, string name, IReadOnlyList<string> values)
+    {
+        writer.WriteStartArray(name);
+        foreach (var value in values) { writer.WriteStringValue(value); }
+        writer.WriteEndArray();
+    }
+
+    private static string[] OptionalStrings(JsonElement value, string name) =>
+        value.TryGetProperty(name, out var array)
+            ? [.. array.EnumerateArray().Select(item => item.GetString() ?? throw Corrupt())]
+            : [];
 
     internal static StoredSession Deserialize(SessionKey expectedKey, ReadOnlyMemory<byte> bytes)
     {
@@ -107,10 +133,22 @@ internal static class SessionFileSerializer
             var token = new AccessToken(RequiredString(access, "value"), UtcTimestamp(access, "expiresAtUtc"), scopes,
                 RequiredString(access, "tokenType"),
                 access.TryGetProperty("obtainedAtUtc", out _) ? UtcTimestamp(access, "obtainedAtUtc") : null);
+            string? acr = null;
+            DateTimeOffset? authTime = null;
+            string[] amr = [], accepted = [];
+            if (root.TryGetProperty("authentication", out var authentication))
+            {
+                CheckObject(authentication, AuthenticationFields);
+                acr = authentication.TryGetProperty("acr", out _) ? RequiredString(authentication, "acr") : null;
+                authTime = authentication.TryGetProperty("authTime", out _) ? UtcTimestamp(authentication, "authTime") : null;
+                amr = OptionalStrings(authentication, "amr");
+                accepted = OptionalStrings(authentication, "acceptedAcrValues");
+            }
             return new StoredSession(generation, epoch, state, token,
                 root.TryGetProperty("refreshToken", out _) ? RequiredString(root, "refreshToken") : null,
                 new Uri(RequiredString(root, "issuer"), UriKind.Absolute),
-                RequiredString(root, "clientId"), RequiredString(root, "subject"), version);
+                RequiredString(root, "clientId"), RequiredString(root, "subject"), version,
+                acr, amr, authTime, accepted);
         }
         catch (CliAuthException error) when (error.ErrorCode == AuthErrorCode.UnsupportedSchema) { throw; }
         catch (Exception error) when (error is JsonException or InvalidOperationException or

@@ -117,4 +117,61 @@ public sealed class AuthenticationContextTests
         var result = await LoginAsync(f, device: false);
         Assert.Equal("anything", result.AuthenticationContext);
     }
+
+    private static async Task<StoredSession?> ReadAsync(BrowserFixture f) =>
+        await f.Store.ReadAsync(SessionKey.ForProfile(f.Profile()), TestContext.Current.CancellationToken);
+
+    [Fact]
+    public async Task RefreshReadsContextFromTheRefreshedIdToken()
+    {
+        using var f = new BrowserFixture { Acr = "urn:b", Amr = ["pwd"] };
+        f.AuthTime = f.Time.GetUtcNow().AddSeconds(-30);
+        var ct = TestContext.Current.CancellationToken;
+        await LoginAsync(f, device: false, acrValues: Requested);
+        var login = (await ReadAsync(f))!;
+        Assert.Equal(["urn:a", "urn:b"], login.AcceptedAcrValues);
+
+        f.Amr = ["pwd", "otp"];
+        f.AuthTime = null;
+        f.Time.Advance(TimeSpan.FromMinutes(10));
+        await f.Auth().GetAccessTokenAsync("work", ct);
+
+        var refreshed = (await ReadAsync(f))!;
+        Assert.Equal("urn:b", refreshed.Acr);
+        Assert.Equal(["pwd", "otp"], refreshed.Amr);
+        Assert.Equal(login.AuthTime, refreshed.AuthTime);
+        Assert.Equal(["urn:a", "urn:b"], refreshed.AcceptedAcrValues);
+        Assert.Equal(login.Generation + 1, refreshed.Generation);
+    }
+
+    [Fact]
+    public async Task RefreshWithAnAcrTheLoginDidNotAcceptKeepsTheSessionAndFails()
+    {
+        using var f = new BrowserFixture { Acr = "urn:b" };
+        var ct = TestContext.Current.CancellationToken;
+        await LoginAsync(f, device: false, acrValues: Requested);
+        var login = (await ReadAsync(f))!;
+
+        f.Acr = "urn:c";
+        f.Time.Advance(TimeSpan.FromMinutes(10));
+        var error = await Assert.ThrowsAsync<CliAuthException>(() => f.Auth().GetAccessTokenAsync("work", ct));
+
+        Assert.Equal(AuthErrorCode.ReauthenticationRequired, error.ErrorCode);
+        var after = (await ReadAsync(f))!;
+        Assert.Equal(login.Generation, after.Generation);
+        Assert.Equal(login.RefreshToken, after.RefreshToken);
+        Assert.Equal("urn:b", after.Acr);
+    }
+
+    [Fact]
+    public async Task RefreshDoesNotApplyMaxAge()
+    {
+        using var f = new BrowserFixture { Acr = "urn:b" };
+        f.AuthTime = f.Time.GetUtcNow().AddSeconds(-30);
+        var ct = TestContext.Current.CancellationToken;
+        await LoginAsync(f, device: false, acrValues: Requested, maxAge: TimeSpan.FromMinutes(5));
+        f.Time.Advance(TimeSpan.FromHours(2));
+        await f.Auth().GetAccessTokenAsync("work", ct);
+        Assert.Equal("urn:b", (await ReadAsync(f))!.Acr);
+    }
 }

@@ -84,6 +84,69 @@ public sealed class SessionFileSerializerTests
         Assert.Null(Decode(older).AccessToken!.ObtainedAtUtc);
     }
 
+    private static StoredSession WithContext(string? acr, string[]? amr, DateTimeOffset? authTime, string[]? accepted) =>
+        new(7, Epoch, SessionLifecycleState.Active,
+            new AccessToken("synthetic-access", new DateTimeOffset(2031, 1, 2, 12, 0, 0, TimeSpan.Zero), ["openid"]),
+            "synthetic-refresh", new Uri("https://issuer.example.test/Realm/"), "sample-cli", "synthetic-subject",
+            acr: acr, amr: amr, authTime: authTime, acceptedAcrValues: accepted);
+
+    [Fact]
+    public void AuthenticationObjectRoundTrips()
+    {
+        var authTime = new DateTimeOffset(2031, 1, 2, 9, 30, 0, TimeSpan.FromHours(2));
+        var session = WithContext("urn:example:mfa", ["pwd", "otp"], authTime, ["urn:example:mfa", "urn:example:hw"]);
+        var bytes = SessionFileSerializer.Serialize(Key, session);
+        using (var json = JsonDocument.Parse(bytes))
+        {
+            var auth = json.RootElement.GetProperty("authentication");
+            Assert.Equal("urn:example:mfa", auth.GetProperty("acr").GetString());
+            Assert.Equal(1, json.RootElement.GetProperty("schemaVersion").GetInt32());
+        }
+        var restored = SessionFileSerializer.Deserialize(Key, bytes);
+        Assert.Equal("urn:example:mfa", restored.Acr);
+        Assert.Equal(["pwd", "otp"], restored.Amr);
+        Assert.Equal(authTime.ToUniversalTime(), restored.AuthTime);
+        Assert.Equal(TimeSpan.Zero, restored.AuthTime!.Value.Offset);
+        Assert.Equal(["urn:example:mfa", "urn:example:hw"], restored.AcceptedAcrValues);
+    }
+
+    [Fact]
+    public void RecordWithoutAuthenticationObjectStillReads()
+    {
+        // Written by the milestone 4 serializer.
+        const string Json = "{\"schemaVersion\":1,\"sessionKey\":\"" + "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" +
+            "\",\"generation\":7,\"epoch\":\"7348885f-33f4-43b0-b636-4c40eb5dd4a2\",\"state\":\"Active\"," +
+            "\"issuer\":\"https://issuer.example.test/Realm/\",\"clientId\":\"sample-cli\",\"subject\":\"synthetic-subject\"," +
+            "\"accessToken\":{\"value\":\"synthetic-access\",\"expiresAtUtc\":\"2031-01-02T12:00:00+00:00\"," +
+            "\"grantedScopes\":[\"openid\"],\"tokenType\":\"Bearer\"},\"refreshToken\":\"synthetic-refresh\"}";
+        var restored = SessionFileSerializer.Deserialize(Key, Encoding.UTF8.GetBytes(Json));
+        Assert.Null(restored.Acr);
+        Assert.Empty(restored.Amr);
+        Assert.Null(restored.AuthTime);
+        Assert.Empty(restored.AcceptedAcrValues);
+    }
+
+    [Fact]
+    public void AuthenticationObjectOmittedWhenEmpty()
+    {
+        using var json = JsonDocument.Parse(SessionFileSerializer.Serialize(Key, WithContext(null, null, null, null)));
+        Assert.False(json.RootElement.TryGetProperty("authentication", out _));
+        using var partial = JsonDocument.Parse(SessionFileSerializer.Serialize(Key, WithContext("urn:a", null, null, null)));
+        var auth = partial.RootElement.GetProperty("authentication");
+        Assert.Equal("urn:a", auth.GetProperty("acr").GetString());
+        Assert.False(auth.TryGetProperty("amr", out _));
+        Assert.False(auth.TryGetProperty("authTime", out _));
+        Assert.False(auth.TryGetProperty("acceptedAcrValues", out _));
+    }
+
+    [Fact]
+    public void UnknownAuthenticationFieldIsCorrupt()
+    {
+        var document = Document();
+        document["authentication"] = new JsonObject { ["acr"] = "urn:a", ["extra"] = "x" };
+        AssertCorrupt(() => Decode(document));
+    }
+
     [Fact]
     public void IntentionalFileSerializationDoesNotChangeCoreDiagnosticRedaction()
     {
