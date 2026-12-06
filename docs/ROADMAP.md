@@ -40,21 +40,15 @@ HTTP and DI layer, then the first preview.
   branch `milestone-3/platform-stores`). Evidence is under milestone 3 below; PR #18's
   final hosted run is recorded in its merge commit.
 - Done: PR #18 merged (`6f88d9b`); PR #19 (browser test callback wait) merged (`68d1954`).
-- Active: milestone 4 (login ergonomics). Decided 2026-12-06 with the maintainer: one account
-  per profile (hosts use several profiles), `AccessToken` gains a source and an optional
-  expiry (pre-1.0 breaking change), and an environment-variable override reported as its own
-  status kind. The task-by-task plan is internal, in the parent workspace, outside Git. It
-  lands in three PRs: accounts and custom transport; the advisory browser check; the
-  environment token and `token --print`.
-- **Next action:** milestone 4's advisory browser check is done locally on branch
-  `milestone-4/browser-check` (stacked on PR #20). On `milestone-4/environment-token`
-  (stacked on the browser check), the `AccessToken` source and optional expiry and the
-  environment-variable override for token acquisition, status, and listing are done locally.
-  The sample's environment token (`BIJECTA_SAMPLE_TOKEN`), `token --print`, and login and
-  logout warnings are done locally on the same branch (Task 8). Next: Task 9, usage docs
-  for scripted token use and the environment override, then push and open the PR for the
-  environment token; push and open PR B for the browser check when the maintainer asks,
-  then wait for the seven hosted checks.
+- Milestone 4 (login ergonomics) is complete locally, pending hosted CI on its third PR
+  (PR C, `milestone-4/environment-token`) and the merges of PR #20
+  (`milestone-4/accounts-and-transport`) and PR #21 (`milestone-4/browser-check`), which PR C
+  stacks on. Decided 2026-12-06 with the maintainer: one account per profile (hosts use
+  several profiles), `AccessToken` gains a source and an optional expiry (pre-1.0 breaking
+  change), and an environment-variable override reported as its own status kind. The
+  task-by-task plan is internal, in the parent workspace, outside Git.
+- **Next action:** push PR C and wait for its seven hosted checks; merge #20, #21, and PR C
+  in order when the maintainer asks. After they merge, plan milestone 5 (integration layer).
 
 ## Rules for every milestone
 
@@ -265,7 +259,7 @@ damaged blob and a foreign master-key GUID ran and passed on both targets, and o
 the no-session-bus probe test ran and passed. PR #18's final hosted run is recorded in
 the merge commit.
 
-### 4. Login ergonomics
+### 4. Login ergonomics — complete locally, hosted CI pending on PR C
 
 Make login behave the way people expect from `gh auth` and `az login`, for laptops, SSH
 sessions, and scripts.
@@ -280,7 +274,7 @@ sessions, and scripts.
   before any browser launch, so CI never opens one. Verified locally (UnitTests and
   ProtocolTests on `net10.0` and `net11.0`; osx-arm64 AOT smoke red before the sample
   change); hosted CI pending.
-- An environment-variable token override for CI and scripts. The host chooses the
+- [x] An environment-variable token override for CI and scripts. The host chooses the
   variable name, and the library never stores that token. Groundwork done: `AccessToken`
   gains `Source` (`Stored` or `Environment`) and `ExpiresAtUtc` becomes `DateTimeOffset?`
   (`null` only for environment tokens, documented as unknown, never valid forever), a
@@ -314,7 +308,10 @@ sessions, and scripts.
   without `--print`, `EnvironmentOverride` in `list` (also over a corrupt record), the
   logout warning, and that nothing is written to the protected store. Verified locally
   (osx-arm64 AOT smoke red before the change, then passed; sample Release build 0
-  warnings; format clean); hosted CI pending. Usage docs are next.
+  warnings; format clean); hosted CI pending. Usage docs: "Tokens for scripts" and
+  "Environment-variable override" in [authenticator composition](usage/authenticator-composition.md)
+  (the token is a secret: pipe it, never pass it on a command line), and the status kind in
+  [core contracts](usage/core-contracts.md).
 - [x] Custom `HttpClient` and proxy configuration for login and refresh (corporate proxies).
   Core part done: `CliAuthenticator` takes an optional `HttpMessageHandler` as its innermost
   transport for discovery, login, and refresh (remote revocation, still deferred, will use it)
@@ -337,6 +334,17 @@ sessions, and scripts.
 
 Done when: the sample CLI covers these on all three OSes, AOT-published, with
 protected storage.
+
+Evidence: hosted runs so far are PR #20, run 47654512216 on `3877c08`, and PR #21, run
+47654921586 on `913c349`, both 7/7 green. PR C's hosted run is not yet recorded; the
+milestone is done when PR C merges with its seven checks green on all three OSes. Final
+local pass on PR C (macOS, 2026-12-06): locked restore of `Bijecta.CliAuth.slnx` and
+`Bijecta.CliAuth.IntegrationTests.slnx`; both solutions build in Release with 0 warnings
+and 0 errors; `dotnet test --solution Bijecta.CliAuth.slnx -c Release --no-build` passes on
+`net10.0` and `net11.0` (718 tests each, 686 passed, 32 platform skips, 0 failed); both
+`dotnet format --verify-no-changes` runs clean; all six libraries build with
+`-p:IsAotCompatible=true` with 0 warnings; the osx-arm64 AOT publish and `aot-smoke.sh`
+passed.
 
 ### 5. Integration layer
 

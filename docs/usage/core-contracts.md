@@ -84,6 +84,10 @@ because the library never decodes a token. `ExpiresAtUtc` is therefore
 valid forever. A `StoredSession` rejects an environment token (`InvalidRequest`), so
 one can never reach storage. This is a deliberate pre-1.0 breaking change.
 
+When a profile's environment variable is set, status and listing report
+`SessionStatusKind.EnvironmentOverride` with no expiry or subject. See
+[authenticator composition](authenticator-composition.md), "Environment-variable override".
+
 `AccessToken.Value` is deliberate sensitive access for HTTP or other protocols.
 Ordinary formatting, debugger presentation, and default JSON serialization omit it.
 `StoredSession` similarly excludes both tokens and contains no raw ID token.

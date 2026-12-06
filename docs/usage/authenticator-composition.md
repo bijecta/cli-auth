@@ -201,6 +201,68 @@ performs another deletion, so it cannot remove a newer login.
 The default public adapter reports Unsupported for revocation. No live provider
 revocation or browser SSO logout is claimed by these fake-tested orchestration rules.
 
+## Environment-variable override
+
+CI jobs and scripts often already hold a token. A profile can take its access token from an
+environment variable instead of a stored session. The host names the variable; the library
+never picks one. The feature is off unless the host sets it:
+
+```csharp
+var profile = new OidcProfile(
+    /* application, profile name, issuer, client, scopes, ... as usual */
+    accessTokenEnvironmentVariable: "MYTOOL_TOKEN");
+```
+
+The name must be non-empty and contain no `=` or NUL. It is not part of the session key.
+
+- **Acquisition.** When the variable holds a value, `GetAccessTokenAsync` returns it before
+  any lock, store read, discovery, or network call. It never refreshes it.
+- **Trimming.** Surrounding whitespace is removed, because `$(cat file)` leaves a newline.
+  An empty or whitespace-only value is ignored and the normal stored-session path runs. A
+  value that still has whitespace or control characters inside is `InvalidRequest`; the
+  message never echoes it.
+- **The token.** `AccessToken.Source` is `Environment`, `ExpiresAtUtc` and `ObtainedAtUtc`
+  are `null`, and `GrantedScopes` is empty. `null` expiry means unknown, never valid
+  forever: do not treat it as "never expires" (see [core contracts](core-contracts.md)).
+- **Never stored.** The value does not reach storage, logs, errors, or `ToString`.
+  `StoredSession` rejects environment tokens.
+- **Status and listing.** `GetStatusAsync` and `ListSessionsAsync` report
+  `SessionStatusKind.EnvironmentOverride` with no expiry or subject. The stored session is
+  not read for that profile, so a storage error cannot hide the override. A malformed
+  value is that profile's `Error` entry in a listing.
+- **Login and logout are unaffected.** Login still stores a session and logout still removes
+  it, but while the variable is set it keeps overriding the stored session for tokens and
+  status. Tell your users, as `gh` does. The sample warns on stderr.
+
+The decision and the rejected alternative are in
+[ADR 0009](../decisions/0009-silent-refresh.md), "Environment-variable override".
+
+## Tokens for scripts
+
+A script may need the access token itself. The sample CLI shows the pattern with
+`token --print`: only the raw token and a newline go to stdout. The expiry, scopes, and
+`source` go to stderr as one JSON line, and warnings go to stderr too. Exit codes are
+unchanged: with no session and no variable, stdout is empty and the exit code is 3.
+
+```sh
+# Pipe the token into the consumer; it never touches a file or the shell history.
+tool token --print | consumer --token-stdin
+```
+
+The token is a secret. Prefer piping it straight into the consumer over saving it in a
+file or a shell variable, and never put it on a command line, where other users can see
+it in the process list. Without `--print` the sample prints expiry and scopes only, never
+the token.
+
+`token --print` is the library-to-script direction. The environment override is the
+reverse: a script hands a token to the tool.
+
+```sh
+export BIJECTA_SAMPLE_TOKEN="$(cat token.txt)"   # trailing newline is trimmed
+tool status        # reports EnvironmentOverride
+tool token --print # prints that value, with no refresh and no network call
+```
+
 ## Custom HTTP transport and proxies
 
 `CliAuthenticator` takes an optional trailing `httpMessageHandler` parameter: the innermost
