@@ -62,7 +62,10 @@ public sealed class CliAuthHandler : DelegatingHandler
         }
 
         // An inner redirecting handler rewrites request.RequestUri, so keep the original target.
+        // It also rewrites the method and drops the body on some redirects, so decide from the request as sent.
         var original = request.RequestUri;
+        var method = request.Method;
+        var hadContent = request.Content is not null;
         var token = await _authenticator.GetAccessTokenAsync(_profile, cancellationToken).ConfigureAwait(false);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Value);
         HttpResponseMessage response;
@@ -94,7 +97,7 @@ public sealed class CliAuthHandler : DelegatingHandler
             throw new StepUpRequiredException(_profile, challenge);
         }
 
-        if (request.Content is not null || token.Source == AccessTokenSource.Environment ||
+        if (hadContent || token.Source == AccessTokenSource.Environment ||
             !BearerChallengeParser.IsInvalidTokenOrBare(response.Headers))
         {
             return response;
@@ -102,9 +105,16 @@ public sealed class CliAuthHandler : DelegatingHandler
 
         response.Dispose();
         var renewed = await _authenticator.RenewAccessTokenAsync(_profile, token, cancellationToken).ConfigureAwait(false);
-        using var resend = Clone(request, original);
+        using var resend = Clone(request, method, original);
         resend.Headers.Authorization = new AuthenticationHeaderValue("Bearer", renewed.Value);
-        return await base.SendAsync(resend, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await base.SendAsync(resend, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            resend.Headers.Authorization = null;
+        }
     }
 
     private bool IsAllowed(Uri uri)
@@ -152,9 +162,9 @@ public sealed class CliAuthHandler : DelegatingHandler
         };
     }
 
-    private static HttpRequestMessage Clone(HttpRequestMessage original, Uri? uri)
+    private static HttpRequestMessage Clone(HttpRequestMessage original, HttpMethod method, Uri? uri)
     {
-        var clone = new HttpRequestMessage(original.Method, uri)
+        var clone = new HttpRequestMessage(method, uri)
         {
             Version = original.Version,
             VersionPolicy = original.VersionPolicy,
