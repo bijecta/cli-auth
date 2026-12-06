@@ -68,24 +68,29 @@ services.AddHttpClient("api", client => client.BaseAddress = new Uri("https://ap
 `CliAuthHandler` takes the `ICliAuthenticator` from the container and, for each request:
 
 - **Origin allow-list.** The origins you list (scheme, host, port; `https`, or `http` for loopback only) are the
-  only ones that ever receive the token. A request to another origin, or one that already has an
-  `Authorization` header, fails with `DestinationNotAllowed` before the token is read.
+  only ones that ever receive the token. A request to another origin fails with `DestinationNotAllowed`, and one
+  that already has an `Authorization` header fails with `InvalidRequest`, both before the token is read.
 - **One renewal.** A 401 with a bare or `invalid_token` Bearer challenge renews the token once through
-  `RenewAccessTokenAsync` and resends. A second 401 is returned as is. An environment-supplied token is never
+  `RenewAccessTokenAsync` and resends. A second 401 is returned as is, unless it carries a step-up challenge, which throws
+  `StepUpRequiredException`. An environment-supplied token is never
   renewed; the 401 is returned.
 - **No body replay.** Only a request without a body is resent. A request with a body gets the 401 back, because
   a body cannot be replayed safely.
-- **Redirects.** The handler does not follow redirects. When the inner `SocketsHttpHandler` follows one to another
-  origin, it drops `Authorization`. The handler acts on a response (renewal or step-up) only when it came from an
-  allowed origin, so a redirect target cannot trigger a renewal or inject a challenge.
+- **Redirects.** The handler does not follow redirects. When the inner `SocketsHttpHandler` follows one, to
+  any origin (same-origin included), it drops `Authorization`, so the redirected request reaches its target
+  without a token. The handler acts on a response (renewal or step-up) only when it answers the original URL,
+  so a 401 after a redirect is returned unchanged and never causes a renewal. Point API URLs at their final
+  location (trailing slash, canonical path), or set `AllowAutoRedirect = false` and follow redirects in your code.
 - **Not signed in.** Acquisition never starts a login; its `CliAuthException` (`ReauthenticationRequired`)
   reaches the caller.
 
 ## Step-up: catch and log in again
 
 When the API answers 401 with an RFC 9470 `insufficient_user_authentication` challenge (or an Entra claims
-challenge), the handler throws `StepUpRequiredException` instead of renewing. It carries the requirements as
-`Challenge`; the library never opens a browser by itself. Your code decides, logs in with them, and retries:
+challenge), the handler throws `StepUpRequiredException` instead of renewing; this includes a step-up challenge
+on the resend after a renewal. It carries the requirements as `Challenge`, which is empty when the API named none
+(a bare `insufficient_user_authentication` still means "log in again"; an `insufficient_claims` challenge without a
+valid `claims` value is an ordinary 401); the library never opens a browser by itself. Your code decides, logs in with them, and retries:
 
 ```csharp
 async Task<HttpResponseMessage> GetAsync(HttpClient http, ICliAuthenticator auth, string profile, Uri url, CancellationToken ct)

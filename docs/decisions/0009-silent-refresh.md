@@ -218,7 +218,9 @@ Adding the member to `ICliAuthenticator` is source-breaking for custom implement
 
 The session record keeps the ID token's `acr`, `amr`, and `auth_time` and the acr values the last login accepted
 (`acceptedAcrValues`), as optional fields of schema version 1. New builds read older records; older builds
-need not read new ones. See [ADR 0010](0010-provider-compatibility.md) section 6 for how login requests and
+need not read new ones: the record reader is strict about unknown properties, so a milestone 4 build that reads a
+record with these fields reports `StorageCorrupt`, not `UnsupportedSchema`. Staying on version 1 is deliberate
+because nothing has shipped; before the first preview, decide whether later additive fields are tolerated or bump the version. See [ADR 0010](0010-provider-compatibility.md) section 6 for how login requests and
 checks them.
 
 - A refreshed ID token, when the provider returns one, updates the recorded `acr`, `amr`, and `auth_time` for

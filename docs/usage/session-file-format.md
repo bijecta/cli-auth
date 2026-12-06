@@ -110,6 +110,7 @@ One JSON document represents one session key, with these fields:
 | `issuer`, `clientId`, `subject` | Identity binding for credential-bearing states |
 | `accessToken` | Value, UTC expiry, granted scopes, Bearer token type, and an optional UTC `obtainedAtUtc` (when the token response arrived; it bounds early refresh to the token's lifetime, [ADR 0009](../decisions/0009-silent-refresh.md)). Records without it remain valid |
 | `refreshToken` | Optional refresh credential; omitted when absent |
+| `authentication` | Optional object with the ID token's `acr`, `amr`, and `authTime` and the last login's `acceptedAcrValues` ([ADR 0009](../decisions/0009-silent-refresh.md)). Optional within schema 1: records without it remain valid |
 
 A compact example using disposable synthetic values:
 
