@@ -61,5 +61,7 @@ jobs:
         run: dotnet build Bijecta.CliAuth.IntegrationTests.slnx --configuration Release --no-restore
       - name: Install Playwright Chromium and system dependencies
         run: pwsh tests/Bijecta.CliAuth.ProviderTests/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
+      # One framework only: provider behaviour does not depend on it (CI covers both), and two framework runs at once
+      # would compete for the providers' fixed loopback callback port.
       - name: Test against hosted providers
-        run: dotnet test --project tests/Bijecta.CliAuth.ProviderTests/Bijecta.CliAuth.ProviderTests.csproj --configuration Release --no-build
+        run: dotnet test --project tests/Bijecta.CliAuth.ProviderTests/Bijecta.CliAuth.ProviderTests.csproj --configuration Release --no-build --framework net10.0
