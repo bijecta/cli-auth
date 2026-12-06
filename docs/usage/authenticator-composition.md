@@ -74,6 +74,34 @@ does not certify the security of a custom backend; extension authors own its rea
 protection and atomicity guarantees. Backend selection remains explicit, with no
 OS detection, per-profile routing, or plaintext fallback.
 
+## Several accounts
+
+A profile holds one account. To let users keep several, define one profile per account.
+Profiles that share an issuer and client id still hold separate sessions in one store,
+because the session key includes the profile name
+([ADR 0004](../decisions/0004-authenticator-storage-and-profile-scope.md)).
+
+```csharp
+var issuer = new Uri("https://id.example.test");
+var profiles = new[]
+{
+    new OidcProfile("example.my-cli", "work", issuer, "my-cli", ["api.read"],
+        persistence: PersistenceMode.Plaintext),
+    new OidcProfile("example.my-cli", "admin", issuer, "my-cli", ["api.read"],
+        persistence: PersistenceMode.Plaintext)
+};
+ICliAuthenticator auth = new CliAuthenticator(profiles, new FileTokenStore(storageDirectory));
+
+// Each profile signs in, refreshes, and signs out on its own.
+await auth.LoginAsync("admin", new LoginOptions(), ct);
+var work = await auth.GetStatusAsync("work", ct);
+```
+
+The library has no default profile and no `switch`. Keep the default in your own
+settings, for example in your config file, and pass that name to every call. You can
+build the profile list from the same file at startup. Subscriptions or tenants inside
+one account are your own logic.
+
 ## Local operations
 
 Every operation resolves its named profile and acquires the matching per-session

@@ -66,6 +66,25 @@ The initial coordinator implements direct construction, local operations, and
 fake-protocol-tested login commits. Real provider adapters and DI registration are
 separate follow-up features.
 
+## Accounts per profile (2026-12-06)
+
+Decision (maintainer, 2026-12-06): a profile holds one account. Signing in again as
+another user replaces that profile's session.
+
+`SessionKey` already includes `ProfileName`. Profiles `work` and `admin` that share
+an issuer and client id therefore hold separate sessions in one store, and each has its
+own status, token acquisition, and logout. A host that wants several accounts defines
+several profiles. It may read the list from its own configuration at startup, and it
+chooses a default profile itself.
+
+Rejected for now: several accounts per profile with an active pointer and a `switch`
+operation (as in `gh auth switch`). It would add the subject to the session key, so
+existing sessions would need a migration or a new login. It would also complicate
+status and logout, which must say which account they mean. The common cases are
+already covered by profiles. This stays additive before 1.0 if users ask.
+
+Subscriptions and tenants (`az account set`) are host logic. Core never models them.
+
 ## Related subsequent decision
 
 [ADR 0005](0005-plaintext-persistence-first.md) adds an explicitly selected plaintext
