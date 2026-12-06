@@ -47,7 +47,7 @@ dotnet run --project samples/Bijecta.CliAuth.Sample.Cli -- token --issuer <issue
 dotnet run --project samples/Bijecta.CliAuth.Sample.Cli -- logout --issuer <issuer> --client-id <client-id> --storage-dir <absolute-dir>
 ```
 
-Expected output for each step. The sample never prints tokens.
+Expected output for each step. The sample never prints tokens unless `token --print` is given.
 
 ## Device flow
 
