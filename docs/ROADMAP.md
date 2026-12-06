@@ -47,9 +47,10 @@ HTTP and DI layer, then the first preview.
   lands in three PRs: accounts and custom transport; the advisory browser check; the
   environment token and `token --print`.
 - **Next action:** on branch `milestone-4/accounts-and-transport`, the account model is
-  documented (ADR 0004, "Several accounts" usage section). Next, add an optional
-  `HttpMessageHandler` to `CliAuthenticator`'s public constructor, with protocol tests that
-  show deadlines, size bounds, origin checks, and the no-redirect policy still apply.
+  documented (ADR 0004, "Several accounts" usage section) and Core accepts an optional
+  `HttpMessageHandler` as its innermost transport (ADR 0001, "Custom transport"; local
+  verification only). Next, add the sample's `--proxy` option, keep the AOT smoke check
+  passing, and document the transport in the usage docs.
 
 ## Rules for every milestone
 
@@ -271,6 +272,14 @@ sessions, and scripts.
   variable name, and the library never stores that token.
 - A token-printing API for scripts (`gh auth token` style).
 - Custom `HttpClient` and proxy configuration for login and refresh (corporate proxies).
+  Core part done: `CliAuthenticator` takes an optional `HttpMessageHandler` as its innermost
+  transport for discovery, login, and refresh (remote revocation, still deferred, will use it)
+  ([ADR 0001](decisions/0001-protocol-ownership-and-extension-boundaries.md), "Custom
+  transport"). Handler exceptions and `null` responses map to `NetworkFailure`; protocol
+  tests show the deadline, size bounds, origin checks, and no-redirect policy still apply
+  and that Core never disposes the handler. Verified locally (ProtocolTests 179 and
+  UnitTests 165 on `net10.0` and `net11.0`); hosted CI pending. Remaining: the sample's
+  `--proxy` option and the usage docs.
 - [x] Decide first: one account per profile (decided 2026-12-06). Hosts that want several
   accounts define several profiles; recorded in
   [ADR 0004](decisions/0004-authenticator-storage-and-profile-scope.md) and

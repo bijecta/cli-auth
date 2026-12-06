@@ -48,3 +48,28 @@ integration code and do not remove the need to verify dependency capabilities.
 
 Unsupported provider behavior may require a library change. Revisit public protocol
 extensibility only when a concrete use case justifies the compatibility commitment.
+
+## Custom transport (2026-12-06)
+
+Corporate networks need proxies, private certificate authorities, and client
+certificates, and tests need fakes. `CliAuthenticator` takes one optional
+`HttpMessageHandler` (a trailing constructor parameter, so existing calls compile
+unchanged). Core uses it as the innermost transport for discovery, browser and
+device login, and refresh, under its own bounded handler; remote revocation, still
+deferred, will use the same transport.
+
+- Core's 30-second per-request deadline, response-size bounds (256 KiB for POST,
+  1 MiB for GET), endpoint-origin checks, and no-automatic-redirect policy apply
+  whatever the handler does. Only the status code and content type of a response
+  reach the protocol code.
+- Any exception the handler throws, and a `null` response, map to `NetworkFailure`;
+  caller cancellation still surfaces as cancellation.
+- The handler is shared by all protocol clients and must be thread-safe. The host
+  owns its lifetime; Core never disposes it.
+- A handler that follows redirects itself or relaxes TLS validation is the host's
+  responsibility. For proxies, use `SocketsHttpHandler` with `Proxy` set and
+  `AllowAutoRedirect = false`.
+
+Rejected: an `IWebProxy` option only (too narrow: no custom CA or client
+certificates), and accepting a host `HttpClient` (Core could not guarantee its own
+deadlines, size bounds, and redirect policy on a client the host configured).

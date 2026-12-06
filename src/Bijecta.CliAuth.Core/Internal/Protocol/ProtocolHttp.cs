@@ -24,7 +24,9 @@ internal static class ProtocolHttp
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
             try
             {
-                using var response = await transport.SendAsync(request, linked.Token).WaitAsync(linked.Token).ConfigureAwait(false);
+                // A host transport (ADR 0001) may return null; treat it like any other transport failure.
+                using var response = await transport.SendAsync(request, linked.Token).WaitAsync(linked.Token).ConfigureAwait(false)
+                    ?? throw new CliAuthException(AuthErrorCode.NetworkFailure);
                 var limit = request.Method == HttpMethod.Post ? 256 * 1024 : 1024 * 1024;
                 if (response.Content.Headers.ContentLength > limit)
                 {
@@ -64,6 +66,11 @@ internal static class ProtocolHttp
             }
             catch (IOException)
             {
+                throw new CliAuthException(AuthErrorCode.NetworkFailure);
+            }
+            catch (Exception error) when (error is not CliAuthException and not OperationCanceledException)
+            {
+                // Host handlers may fail in any way (TLS, proxy, invalid state); none of it is a protocol answer.
                 throw new CliAuthException(AuthErrorCode.NetworkFailure);
             }
         }
