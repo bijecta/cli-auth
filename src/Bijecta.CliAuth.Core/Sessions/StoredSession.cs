@@ -27,7 +27,7 @@ public sealed class StoredSession
         var holdsCredentials = state is SessionLifecycleState.Active or SessionLifecycleState.RefreshInProgress;
         if (holdsCredentials)
         {
-            if (accessToken is null)
+            if (accessToken is null || accessToken.Source == AccessTokenSource.Environment)
             {
                 throw new CliAuthException(AuthErrorCode.InvalidRequest);
             }

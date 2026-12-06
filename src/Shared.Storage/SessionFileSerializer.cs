@@ -45,7 +45,8 @@ internal static class SessionFileSerializer
                 writer.WriteString("subject", session.Subject);
                 writer.WriteStartObject("accessToken");
                 writer.WriteString("value", token.Value);
-                writer.WriteString("expiresAtUtc", token.ExpiresAtUtc);
+                // Non-null: StoredSession rejects environment tokens, and only stored tokens reach a file.
+                writer.WriteString("expiresAtUtc", token.ExpiresAtUtc!.Value);
                 writer.WriteStartArray("grantedScopes");
                 foreach (var scope in token.GrantedScopes) { writer.WriteStringValue(scope); }
                 writer.WriteEndArray();

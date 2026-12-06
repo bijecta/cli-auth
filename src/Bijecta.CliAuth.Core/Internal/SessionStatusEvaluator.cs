@@ -23,9 +23,9 @@ internal static class SessionStatusEvaluator
         }
 
         var token = session.AccessToken!;
-        var kind = token.ExpiresAtUtc - timeProvider.GetUtcNow() > expiryMargin
+        var kind = token.StoredExpiresAtUtc - timeProvider.GetUtcNow() > expiryMargin
             ? SessionStatusKind.Available
             : session.RefreshToken is not null ? SessionStatusKind.RefreshRequired : SessionStatusKind.ReauthenticationRequired;
-        return new SessionStatus(kind, token.ExpiresAtUtc, session.Subject, session.Issuer);
+        return new SessionStatus(kind, token.StoredExpiresAtUtc, session.Subject, session.Issuer);
     }
 }

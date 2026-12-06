@@ -19,7 +19,7 @@ internal sealed class LoginTokenValidator(TimeProvider _time, ProviderDiscovery 
             .ConfigureAwait(false);
 
         ct.ThrowIfCancellationRequested();
-        if (token.ExpiresAtUtc - _time.GetUtcNow() <= profile.ExpiryMargin)
+        if (token.StoredExpiresAtUtc - _time.GetUtcNow() <= profile.ExpiryMargin)
         {
             throw new CliAuthException(AuthErrorCode.TokenLifetimeTooShort);
         }

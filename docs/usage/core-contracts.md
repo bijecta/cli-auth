@@ -75,6 +75,15 @@ expiry margin, persistence, explicitly trusted additional endpoint origins, and 
 initial validation policy. Changes to identity
 or policy select another key. Browser and device flow share a profile's key.
 
+`AccessToken.Source` says where a token came from. `Stored` tokens come from a
+login or refresh and always carry `ExpiresAtUtc`; the public constructor only
+produces these. `Environment` tokens are supplied by the host's environment variable
+and report `null` for `ExpiresAtUtc` and `ObtainedAtUtc` and no `GrantedScopes`,
+because the library never decodes a token. `ExpiresAtUtc` is therefore
+`DateTimeOffset?`: code that checks expiry must treat `null` as unknown, never as
+valid forever. A `StoredSession` rejects an environment token (`InvalidRequest`), so
+one can never reach storage. This is a deliberate pre-1.0 breaking change.
+
 `AccessToken.Value` is deliberate sensitive access for HTTP or other protocols.
 Ordinary formatting, debugger presentation, and default JSON serialization omit it.
 `StoredSession` similarly excludes both tokens and contains no raw ID token.

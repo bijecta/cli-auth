@@ -110,7 +110,7 @@ internal sealed class SessionCoordinator
             var committed = new StoredSession(NextGeneration(current), Guid.NewGuid(), SessionLifecycleState.Active,
                 candidate.AccessToken, candidate.RefreshToken, candidate.Issuer, candidate.ClientId, candidate.Subject);
             await WriteAsync(registration.Key, committed, ct).ConfigureAwait(false);
-            return new LoginResult(candidate.Subject, candidate.Issuer, candidate.AccessToken.ExpiresAtUtc,
+            return new LoginResult(candidate.Subject, candidate.Issuer, candidate.AccessToken.StoredExpiresAtUtc,
                 candidate.AccessToken.GrantedScopes, registration.Profile.Persistence);
         }
     }
@@ -194,8 +194,8 @@ internal sealed class SessionCoordinator
         {
             return false;
         }
-        var window = TimeSpan.FromTicks(Math.Min(profile.RefreshAhead.Ticks, (token.ExpiresAtUtc - obtained).Ticks / 2));
-        return token.ExpiresAtUtc - _time.GetUtcNow() <= window;
+        var window = TimeSpan.FromTicks(Math.Min(profile.RefreshAhead.Ticks, (token.StoredExpiresAtUtc - obtained).Ticks / 2));
+        return token.StoredExpiresAtUtc - _time.GetUtcNow() <= window;
     }
 
     // Called with the session lease held; it stays held through the request and the commit (ADR 0009).
@@ -227,7 +227,7 @@ internal sealed class SessionCoordinator
         }
 
         var token = result?.AccessToken;
-        if (token is null || token.ExpiresAtUtc <= _time.GetUtcNow() ||
+        if (token is null || token.StoredExpiresAtUtc <= _time.GetUtcNow() ||
             token.GrantedScopes.Any(scope => !current.AccessToken!.GrantedScopes.Contains(scope, StringComparer.Ordinal)))
         {
             throw new CliAuthException(AuthErrorCode.ProtocolFailure);
@@ -240,7 +240,7 @@ internal sealed class SessionCoordinator
             result.RefreshToken ?? current.RefreshToken, current.Issuer, current.ClientId, current.Subject);
         // The provider may already have rotated the refresh token: commit even if the caller cancels meanwhile.
         await WriteAsync(registration.Key, committed, CancellationToken.None).ConfigureAwait(false);
-        if (token.ExpiresAtUtc - _time.GetUtcNow() <= registration.Profile.ExpiryMargin)
+        if (token.StoredExpiresAtUtc - _time.GetUtcNow() <= registration.Profile.ExpiryMargin)
         {
             throw new CliAuthException(AuthErrorCode.TokenLifetimeTooShort);
         }
@@ -309,7 +309,7 @@ internal sealed class SessionCoordinator
             !string.Equals(candidate.Issuer.OriginalString, registration.Profile.Issuer.OriginalString, StringComparison.Ordinal) ||
             !string.Equals(candidate.ClientId, registration.Profile.ClientId, StringComparison.Ordinal) ||
             candidate.AccessToken.GrantedScopes.Any(scope => !registration.Scopes.Contains(scope)) ||
-            candidate.AccessToken.ExpiresAtUtc <= _time.GetUtcNow())
+            candidate.AccessToken.StoredExpiresAtUtc <= _time.GetUtcNow())
         {
             throw new CliAuthException(AuthErrorCode.ProtocolFailure);
         }
