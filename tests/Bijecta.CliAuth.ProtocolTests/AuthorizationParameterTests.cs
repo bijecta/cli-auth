@@ -15,10 +15,18 @@ public sealed class AuthorizationParameterTests
         claimsRequest: defaults ? Claims : null,
         additionalAuthorizationParameters: defaults ? [new("audience", Audience)] : null);
 
+    // A fixture whose ID tokens satisfy the profile's requested acr and max_age.
+    private static BrowserFixture Satisfying(string acr = "a", bool device = false) => new()
+    {
+        Acr = acr,
+        AuthTime = new DateTimeOffset(2031, 1, 1, 0, 0, 0, TimeSpan.Zero),
+        Device = device
+    };
+
     [Fact]
     public async Task BrowserLoginSendsProfileDefaults()
     {
-        using var f = new BrowserFixture();
+        using var f = Satisfying();
         await f.Auth(profile: Profile()).LoginAsync("work", new LoginOptions(), TestContext.Current.CancellationToken);
         Assert.Equal("a b", f.Front!["acr_values"]);
         Assert.Equal("300", f.Front["max_age"]);
@@ -29,7 +37,7 @@ public sealed class AuthorizationParameterTests
     [Fact]
     public async Task LoginOptionsReplaceProfileDefaults()
     {
-        using var f = new BrowserFixture();
+        using var f = Satisfying("c");
         await f.Auth(profile: Profile()).LoginAsync("work", new LoginOptions(acrValues: ["c"]), TestContext.Current.CancellationToken);
         Assert.Equal("c", f.Front!["acr_values"]);
         Assert.Equal("300", f.Front["max_age"]);
@@ -46,7 +54,7 @@ public sealed class AuthorizationParameterTests
     [Fact(Timeout = 15_000)]
     public async Task DeviceLoginSendsParametersOnDeviceRequest()
     {
-        using var f = new BrowserFixture { Device = true };
+        using var f = Satisfying(device: true);
         var login = f.Auth(profile: Profile()).LoginAsync("work",
             new LoginOptions(LoginFlow.Device, (_, _) => Task.CompletedTask, claimsRequest: "{}"), TestContext.Current.CancellationToken);
         await f.Time.AdvanceDelayAsync(5, TestContext.Current.CancellationToken);

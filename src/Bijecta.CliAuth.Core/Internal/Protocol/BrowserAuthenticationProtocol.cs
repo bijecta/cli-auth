@@ -142,7 +142,8 @@ internal sealed class BrowserAuthenticationProtocol
         }
 
         return await new LoginTokenValidator(_time, _discovery).ValidateResponseAsync(profile, provider,
-            response.Raw ?? throw new CliAuthException(AuthErrorCode.ProtocolFailure), nonce, started, ct).ConfigureAwait(false);
+            response.Raw ?? throw new CliAuthException(AuthErrorCode.ProtocolFailure), nonce, started,
+            AuthenticationRequest.Effective(profile, options), ct).ConfigureAwait(false);
     }
 
     public Task<RevocationOutcome> RevokeRefreshTokenAsync(OidcProfile profile, string refreshToken, CancellationToken ct)

@@ -32,6 +32,10 @@ internal sealed class BrowserFixture : HttpMessageHandler, ISystemBrowser
     internal Func<CancellationToken, Task<HttpResponseMessage>>? OnTokenRequest;
     internal Func<CancellationToken, Task<HttpResponseMessage>>? OnDeviceRequest;
     internal string Scenario = "valid";
+    // Authentication context claims added to every ID token (login, device, and refresh) when set.
+    internal string? Acr;
+    internal string[]? Amr;
+    internal DateTimeOffset? AuthTime;
     internal Uri? LastCallback;
     internal OidcProfile Profile(int port = 0, IEnumerable<Uri>? origins = null) => new("protocol-tests", "work", new Uri(Issuer), ClientId, ["profile"], PersistenceMode.MemoryOnly, new BrowserCallbackOptions(port), allowedEndpointOrigins: origins);
     internal BrowserAuthenticationProtocol Protocol() => new(Time, this);
@@ -201,6 +205,13 @@ internal sealed class BrowserFixture : HttpMessageHandler, ISystemBrowser
         if (Scenario == "missing_azp")
         {
             descriptor.Audiences.Add("second-client");
+        }
+        if (Acr is not null || Amr is not null || AuthTime is not null)
+        {
+            descriptor.Claims = new Dictionary<string, object>();
+            if (Acr is not null) { descriptor.Claims["acr"] = Acr; }
+            if (Amr is not null) { descriptor.Claims["amr"] = Amr; }
+            if (AuthTime is { } authTime) { descriptor.Claims["auth_time"] = authTime.ToUnixTimeSeconds(); }
         }
         return new JwtSecurityTokenHandler().CreateEncodedJwt(descriptor);
     }
