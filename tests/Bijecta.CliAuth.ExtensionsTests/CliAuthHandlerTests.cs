@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Text;
 using Bijecta.CliAuth.Core;
 using Bijecta.CliAuth.Extensions;
 
@@ -23,6 +24,7 @@ public sealed class CliAuthHandlerTests
         public int GetCalls { get; private set; }
         public List<(string Profile, AccessToken Rejected)> Renewals { get; } = [];
         public Exception? GetFailure { get; init; }
+        public Exception? RenewFailure { get; init; }
 
         public Task<AccessToken> GetAccessTokenAsync(string profile, CancellationToken cancellationToken = default)
         {
@@ -33,7 +35,7 @@ public sealed class CliAuthHandlerTests
         public Task<AccessToken> RenewAccessTokenAsync(string profile, AccessToken rejected, CancellationToken cancellationToken = default)
         {
             Renewals.Add((profile, rejected));
-            return Task.FromResult(Token("token-b"));
+            return RenewFailure is null ? Task.FromResult(Token("token-b")) : Task.FromException<AccessToken>(RenewFailure);
         }
 
         public Task<LoginResult> LoginAsync(string profile, LoginOptions options, CancellationToken cancellationToken = default) => throw new NotSupportedException();
@@ -56,11 +58,13 @@ public sealed class CliAuthHandlerTests
     private sealed class ScriptedHandler(params Func<HttpRequestMessage, TrackedResponse>[] script) : HttpMessageHandler
     {
         public List<string?> SeenAuthorization { get; } = [];
+        public List<(Uri? Uri, string? Custom)> Seen { get; } = [];
         public List<TrackedResponse> Responses { get; } = [];
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             SeenAuthorization.Add(request.Headers.Authorization?.ToString());
+            Seen.Add((request.RequestUri, request.Headers.TryGetValues("X-Custom", out var values) ? string.Join(",", values) : null));
             var response = script[Math.Min(SeenAuthorization.Count, script.Length) - 1](request);
             Responses.Add(response);
             return Task.FromResult<HttpResponseMessage>(response);
@@ -190,6 +194,44 @@ public sealed class CliAuthHandlerTests
         Assert.Equal("token-a", renewal.Rejected.Value);
         Assert.True(inner.Responses[0].Disposed);
         Assert.Equal(1, auth.GetCalls);
+        Assert.All(inner.Seen, seen =>
+        {
+            Assert.Equal(new Uri("https://api.example.test/v1?x=1"), seen.Uri);
+            Assert.Equal("yes", seen.Custom);
+        });
+    }
+
+    [Fact]
+    public async Task RenewalFailurePropagatesAndDisposesResponse()
+    {
+        var auth = new FakeAuthenticator { RenewFailure = new CliAuthException(AuthErrorCode.ReauthenticationRequired) };
+        var inner = new ScriptedHandler(Respond(HttpStatusCode.Unauthorized, "Bearer error=\"invalid_token\""), Respond(HttpStatusCode.OK));
+        using var client = Client(auth, inner);
+
+        var error = await Assert.ThrowsAsync<CliAuthException>(() => client.GetAsync("https://api.example.test/", TestContext.Current.CancellationToken));
+
+        Assert.Equal(AuthErrorCode.ReauthenticationRequired, error.ErrorCode);
+        Assert.True(inner.Responses[0].Disposed);
+        Assert.Single(inner.SeenAuthorization);
+    }
+
+    [Fact]
+    public async Task CallersRequestIsLeftWithoutAuthorizationAndCanBeResent()
+    {
+        var auth = new FakeAuthenticator();
+        var inner = new ScriptedHandler(Respond(HttpStatusCode.OK), Respond(HttpStatusCode.OK));
+        var handler = new CliAuthHandler(auth, Profile, [Origin]) { InnerHandler = inner };
+        using var invoker = new HttpMessageInvoker(handler);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.example.test/");
+
+        using var first = await invoker.SendAsync(request, TestContext.Current.CancellationToken);
+        Assert.Null(request.Headers.Authorization);
+        using var second = await invoker.SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        Assert.Null(request.Headers.Authorization);
+        Assert.Equal(2, inner.SeenAuthorization.Count);
     }
 
     [Fact]
@@ -286,63 +328,114 @@ public sealed class CliAuthHandlerTests
     public async Task RedirectToOtherOriginDropsAuthorization()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (allowed, allowedPort) = Listen();
-        var (other, otherPort) = Listen();
-        using var _ = allowed;
-        using var __ = other;
-        string? allowedSaw = null;
-        string? otherSaw = "unset";
-        var serveAllowed = Task.Run(async () =>
-        {
-            var context = await allowed.GetContextAsync();
-            allowedSaw = context.Request.Headers["Authorization"];
-            context.Response.StatusCode = 302;
-            context.Response.RedirectLocation = $"http://127.0.0.1:{otherPort}/landing";
-            context.Response.Close();
-        }, ct);
-        var serveOther = Task.Run(async () =>
-        {
-            var context = await other.GetContextAsync();
-            otherSaw = context.Request.Headers["Authorization"];
-            context.Response.StatusCode = 200;
-            context.Response.Close();
-        }, ct);
+        using var other = new TinyServer(_ => "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n");
+        using var allowed = new TinyServer(_ => $"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{other.Port}/landing\r\nContent-Length: 0\r\n");
+        using var client = RedirectingClient(new FakeAuthenticator(), allowed.Port);
 
-        var inner = new SocketsHttpHandler { AllowAutoRedirect = true };
-        using var client = new HttpClient(new CliAuthHandler(new FakeAuthenticator(), Profile, [new Uri($"http://127.0.0.1:{allowedPort}")])
-        {
-            InnerHandler = inner,
-        });
-
-        using var response = await client.GetAsync($"http://127.0.0.1:{allowedPort}/start", ct);
-        await Task.WhenAll(serveAllowed, serveOther);
+        using var response = await client.GetAsync($"http://127.0.0.1:{allowed.Port}/start", ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("Bearer token-a", allowedSaw);
-        Assert.Null(otherSaw);
+        Assert.Equal(["Bearer token-a"], allowed.Authorizations);
+        Assert.Equal([null], other.Authorizations);
     }
 
-    private static (HttpListener Listener, int Port) Listen()
+    [Theory]
+    [InlineData("Bearer error=\"invalid_token\"")]
+    [InlineData("Bearer error=\"insufficient_user_authentication\", acr_values=\"urn:evil\"")]
+    public async Task ChallengeFromRedirectTargetIsIgnored(string challenge)
     {
-        for (var attempt = 0; attempt < 20; attempt++)
+        var ct = TestContext.Current.CancellationToken;
+        using var other = new TinyServer(_ => $"HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: {challenge}\r\nContent-Length: 0\r\n");
+        using var allowed = new TinyServer(_ => $"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{other.Port}/evil\r\nContent-Length: 0\r\n");
+        var auth = new FakeAuthenticator();
+        using var client = RedirectingClient(auth, allowed.Port);
+
+        using var response = await client.GetAsync($"http://127.0.0.1:{allowed.Port}/start", ct);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Empty(auth.Renewals);
+        Assert.Equal([null], other.Authorizations);
+        Assert.Single(allowed.Authorizations);
+    }
+
+    private static HttpClient RedirectingClient(FakeAuthenticator auth, int allowedPort) =>
+        new(new CliAuthHandler(auth, Profile, [new Uri($"http://127.0.0.1:{allowedPort}")])
         {
-            var probe = new TcpListener(IPAddress.Loopback, 0);
-            probe.Start();
-            var port = ((IPEndPoint)probe.LocalEndpoint).Port;
-            probe.Stop();
-            var listener = new HttpListener();
-            listener.Prefixes.Add($"http://127.0.0.1:{port}/");
-            try
+            InnerHandler = new SocketsHttpHandler { AllowAutoRedirect = true },
+        });
+
+    // A minimal loopback HTTP/1.1 responder that works without elevation on every OS.
+    private sealed class TinyServer : IDisposable
+    {
+        private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+        private readonly Func<string, string> _respond;
+        private readonly List<string?> _authorizations = [];
+
+        public TinyServer(Func<string, string> respond)
+        {
+            _respond = respond;
+            _listener.Start();
+            Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
+            _ = Task.Run(AcceptLoop);
+        }
+
+        public int Port { get; }
+
+        public IReadOnlyList<string?> Authorizations
+        {
+            get
             {
-                listener.Start();
-                return (listener, port);
-            }
-            catch (HttpListenerException)
-            {
-                listener.Close();
+                lock (_authorizations)
+                {
+                    return [.. _authorizations];
+                }
             }
         }
 
-        throw new InvalidOperationException("No free loopback port.");
+        private async Task AcceptLoop()
+        {
+            try
+            {
+                while (true)
+                {
+                    var client = await _listener.AcceptTcpClientAsync();
+                    _ = Task.Run(() => Serve(client));
+                }
+            }
+            catch (Exception e) when (e is ObjectDisposedException or SocketException or InvalidOperationException)
+            {
+            }
+        }
+
+        private async Task Serve(TcpClient client)
+        {
+            using (client)
+            {
+                try
+                {
+                    var stream = client.GetStream();
+                    var head = new StringBuilder();
+                    var buffer = new byte[1];
+                    while (!head.ToString().EndsWith("\r\n\r\n", StringComparison.Ordinal) && await stream.ReadAsync(buffer) == 1)
+                    {
+                        head.Append((char)buffer[0]);
+                    }
+
+                    var lines = head.ToString().Split("\r\n");
+                    var authorization = lines.FirstOrDefault(l => l.StartsWith("Authorization:", StringComparison.OrdinalIgnoreCase))?[14..].Trim();
+                    lock (_authorizations)
+                    {
+                        _authorizations.Add(authorization);
+                    }
+
+                    await stream.WriteAsync(Encoding.ASCII.GetBytes(_respond(lines[0]) + "Connection: close\r\n\r\n"));
+                }
+                catch (Exception e) when (e is IOException or SocketException or ObjectDisposedException)
+                {
+                }
+            }
+        }
+
+        public void Dispose() => _listener.Stop();
     }
 }

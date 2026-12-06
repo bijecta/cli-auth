@@ -7,7 +7,7 @@ namespace Bijecta.CliAuth.Extensions;
 /// <summary>Attaches a profile's access token to requests for allowed API origins, renews it once after a plain 401, and reports step-up challenges.</summary>
 /// <remarks>
 /// Requests to other origins, and requests that already carry an <c>Authorization</c> header, fail before the token is read.
-/// A request is resent only when it has no body. An environment-supplied token is never renewed.
+/// Responses are acted on only when they come from an allowed origin. A request is resent only when it has no body. An environment-supplied token is never renewed.
 /// When the inner handler follows redirects, <see cref="SocketsHttpHandler"/> drops the <c>Authorization</c> header for a redirect to another origin.
 /// </remarks>
 public sealed class CliAuthHandler : DelegatingHandler
@@ -61,10 +61,29 @@ public sealed class CliAuthHandler : DelegatingHandler
             throw new CliAuthException(AuthErrorCode.InvalidRequest);
         }
 
+        // An inner redirecting handler rewrites request.RequestUri, so keep the original target.
+        var original = request.RequestUri;
         var token = await _authenticator.GetAccessTokenAsync(_profile, cancellationToken).ConfigureAwait(false);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Value);
-        var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        HttpResponseMessage response;
+        try
+        {
+            response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            // Leave the caller's request as it was, so an outer retry can resend it and the token is not readable from it.
+            request.Headers.Authorization = null;
+        }
+
         if (response.StatusCode != HttpStatusCode.Unauthorized)
+        {
+            return response;
+        }
+
+        // Trust a challenge only from an allowed origin; a redirect may have led elsewhere.
+        var answeredBy = response.RequestMessage?.RequestUri ?? original;
+        if (!IsAllowed(answeredBy))
         {
             return response;
         }
@@ -83,7 +102,7 @@ public sealed class CliAuthHandler : DelegatingHandler
 
         response.Dispose();
         var renewed = await _authenticator.RenewAccessTokenAsync(_profile, token, cancellationToken).ConfigureAwait(false);
-        using var resend = Clone(request);
+        using var resend = Clone(request, original);
         resend.Headers.Authorization = new AuthenticationHeaderValue("Bearer", renewed.Value);
         return await base.SendAsync(resend, cancellationToken).ConfigureAwait(false);
     }
@@ -133,9 +152,9 @@ public sealed class CliAuthHandler : DelegatingHandler
         };
     }
 
-    private static HttpRequestMessage Clone(HttpRequestMessage original)
+    private static HttpRequestMessage Clone(HttpRequestMessage original, Uri? uri)
     {
-        var clone = new HttpRequestMessage(original.Method, original.RequestUri)
+        var clone = new HttpRequestMessage(original.Method, uri)
         {
             Version = original.Version,
             VersionPolicy = original.VersionPolicy,

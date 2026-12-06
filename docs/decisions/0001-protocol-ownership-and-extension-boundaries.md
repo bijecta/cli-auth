@@ -88,5 +88,9 @@ deadlines, size bounds, and redirect policy on a client the host configured).
 - **Environment tokens are never renewed.** The 401 is returned; the host owns that credential.
 - **Redirects.** The handler does not follow redirects itself. When the inner `SocketsHttpHandler`
   follows one to another origin, it drops `Authorization`; a test pins that behaviour.
+  The handler trusts a 401 only when it came from an allowed origin (the response's final request URI), so a
+  redirect target can neither trigger renewal nor inject a step-up challenge, and a resend targets the
+  original URI. The handler removes the `Authorization` header it added from the caller's request, so the
+  same request object can be resent.
 - **Step-up is typed.** An RFC 9470 or Entra claims challenge becomes `StepUpRequiredException` carrying
   the requirements, which the host passes to a new login. The library never starts that login.
