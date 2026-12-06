@@ -6,7 +6,7 @@ using System.Text.Json;
 namespace Bijecta.CliAuth.Extensions;
 
 /// <summary>Reads Bearer challenges (RFC 6750, RFC 9470, and Entra claims challenges) from <c>WWW-Authenticate</c>.</summary>
-/// <remarks>Malformed or unusable headers never throw; they simply yield no step-up.</remarks>
+/// <remarks>Malformed or unusable headers never throw; they simply yield no step-up. An <c>insufficient_user_authentication</c> challenge that names no requirements yields an empty challenge.</remarks>
 internal static class BearerChallengeParser
 {
     private const int MaxClaimsBytes = 8192;
@@ -22,7 +22,7 @@ internal static class BearerChallengeParser
                 continue;
             }
 
-            if (TryBuild(challenge) is { } stepUp)
+            if (TryBuild(challenge, error) is { } stepUp)
             {
                 return stepUp;
             }
@@ -45,7 +45,7 @@ internal static class BearerChallengeParser
         return false;
     }
 
-    private static StepUpChallenge? TryBuild(Challenge challenge)
+    private static StepUpChallenge? TryBuild(Challenge challenge, string error)
     {
         var acrValues = new List<string>();
         if (challenge.Get("acr_values") is { } acr)
@@ -82,8 +82,9 @@ internal static class BearerChallengeParser
             }
         }
 
-        // A challenge that names nothing to request cannot be acted on.
-        return acrValues.Count == 0 && maxAge is null && claims is null
+        // insufficient_claims is only actionable with a claims request. insufficient_user_authentication may name
+        // nothing (RFC 9470), which still means "log in again"; the result is then an empty challenge.
+        return error == "insufficient_claims" && claims is null
             ? null
             : new StepUpChallenge(Array.AsReadOnly(acrValues.ToArray()), maxAge, claims);
     }

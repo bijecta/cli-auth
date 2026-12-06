@@ -98,7 +98,6 @@ public sealed class BearerChallengeParserTests
     [InlineData("Bearer error=\"insufficient_user_authentication\", acr_values=\"a\", max_age=\"abc\"")]
     [InlineData("Bearer error=\"insufficient_user_authentication\", acr_values=\"a\", max_age=\"99999999999999999999\"")]
     [InlineData("Bearer error=\"insufficient_user_authentication\", acr_values=\"a\", max_age=\"2592001\"")]
-    [InlineData("Bearer error=\"insufficient_user_authentication\"")]
     [InlineData("Bearer error=\"insufficient_claims\"")]
     [InlineData("Basic realm=\"x\"")]
     [InlineData("")]
@@ -109,6 +108,22 @@ public sealed class BearerChallengeParserTests
     public void MalformedChallengesDegradeToNoStepUp(string header)
     {
         Assert.Null(BearerChallengeParser.TryParse(Headers(header)));
+    }
+
+    [Fact]
+    public void StepUpChallengeWithoutRequirementsIsEmpty()
+    {
+        var challenge = BearerChallengeParser.TryParse(Headers("Bearer error=\"insufficient_user_authentication\""));
+
+        Assert.NotNull(challenge);
+        Assert.Empty(challenge.AcrValues);
+        Assert.Null(challenge.MaxAge);
+        Assert.Null(challenge.ClaimsRequest);
+        var options = challenge.ToLoginOptions();
+        Assert.True(options.ForceReauthentication);
+        Assert.Null(options.AcrValues);
+        Assert.Null(options.MaxAge);
+        Assert.Null(options.ClaimsRequest);
     }
 
     [Fact]
@@ -156,6 +171,7 @@ public sealed class BearerChallengeParserTests
         Assert.Equal("work", exception.Profile);
         Assert.Same(challenge, exception.Challenge);
         Assert.DoesNotContain("access_token", exception.ToString());
+        Assert.DoesNotContain("essential", exception.ToString());
         Assert.DoesNotContain("essential", exception.Message);
         Assert.DoesNotContain(EntraClaims, exception.ToString());
         Assert.DoesNotContain("access_token", challenge.ToString());

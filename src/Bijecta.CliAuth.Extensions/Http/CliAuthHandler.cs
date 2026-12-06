@@ -8,7 +8,8 @@ namespace Bijecta.CliAuth.Extensions;
 /// <remarks>
 /// Requests to other origins, and requests that already carry an <c>Authorization</c> header, fail before the token is read.
 /// Responses are acted on only when they come from an allowed origin. A request is resent only when it has no body. An environment-supplied token is never renewed.
-/// When the inner handler follows redirects, <see cref="SocketsHttpHandler"/> drops the <c>Authorization</c> header for a redirect to another origin.
+/// When the inner handler follows redirects, <see cref="SocketsHttpHandler"/> drops the <c>Authorization</c> header on every redirect, so a redirected request reaches its target without a token.
+/// A 401 that answers a redirected request is therefore returned unchanged: it says nothing about the token. Point API URLs at their final location.
 /// </remarks>
 public sealed class CliAuthHandler : DelegatingHandler
 {
@@ -84,19 +85,14 @@ public sealed class CliAuthHandler : DelegatingHandler
             return response;
         }
 
-        // Trust a challenge only from an allowed origin; a redirect may have led elsewhere.
-        var answeredBy = response.RequestMessage?.RequestUri ?? original;
-        if (!IsAllowed(answeredBy))
+        // Trust a challenge only from the original, allowed URL. A redirect (even to the same origin) is followed
+        // without the token, so its 401 says nothing about the token and must not cause a renewal.
+        if (!IsTrusted(response, original))
         {
             return response;
         }
 
-        if (BearerChallengeParser.TryParse(response.Headers) is { } challenge)
-        {
-            response.Dispose();
-            throw new StepUpRequiredException(_profile, challenge);
-        }
-
+        ThrowIfStepUp(response);
         if (hadContent || token.Source == AccessTokenSource.Environment ||
             !BearerChallengeParser.IsInvalidTokenOrBare(response.Headers))
         {
@@ -107,13 +103,36 @@ public sealed class CliAuthHandler : DelegatingHandler
         var renewed = await _authenticator.RenewAccessTokenAsync(_profile, token, cancellationToken).ConfigureAwait(false);
         using var resend = Clone(request, method, original);
         resend.Headers.Authorization = new AuthenticationHeaderValue("Bearer", renewed.Value);
+        HttpResponseMessage second;
         try
         {
-            return await base.SendAsync(resend, cancellationToken).ConfigureAwait(false);
+            second = await base.SendAsync(resend, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
             resend.Headers.Authorization = null;
+        }
+
+        if (second.StatusCode == HttpStatusCode.Unauthorized && IsTrusted(second, original))
+        {
+            ThrowIfStepUp(second);
+        }
+
+        return second;
+    }
+
+    private bool IsTrusted(HttpResponseMessage response, Uri original)
+    {
+        var answeredBy = response.RequestMessage?.RequestUri ?? original;
+        return answeredBy == original && IsAllowed(answeredBy);
+    }
+
+    private void ThrowIfStepUp(HttpResponseMessage response)
+    {
+        if (BearerChallengeParser.TryParse(response.Headers) is { } challenge)
+        {
+            response.Dispose();
+            throw new StepUpRequiredException(_profile, challenge);
         }
     }
 
