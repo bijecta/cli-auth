@@ -43,4 +43,6 @@ public enum AuthErrorCode
     InvalidRequest,
     /// <summary>The storage location is unsafe, such as writable by others, shared, or on a network drive.</summary>
     StorageInsecure,
+    /// <summary>The login completed but its authentication context does not satisfy the request.</summary>
+    AuthenticationRequirementNotMet,
 }

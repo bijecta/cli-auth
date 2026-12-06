@@ -113,7 +113,8 @@ internal sealed class SessionCoordinator
                 candidate.AccessToken, candidate.RefreshToken, candidate.Issuer, candidate.ClientId, candidate.Subject);
             await WriteAsync(registration.Key, committed, ct).ConfigureAwait(false);
             return new LoginResult(candidate.Subject, candidate.Issuer, candidate.AccessToken.StoredExpiresAtUtc,
-                candidate.AccessToken.GrantedScopes, registration.Profile.Persistence);
+                candidate.AccessToken.GrantedScopes, registration.Profile.Persistence, candidate.Context.Acr,
+                candidate.Context.Amr, candidate.Context.AuthTime);
         }
     }
 

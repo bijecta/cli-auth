@@ -35,6 +35,7 @@ public sealed class CliAuthException : Exception
         AuthErrorCode.StorageUnavailable or AuthErrorCode.StorageCorrupt or
             AuthErrorCode.UnsupportedSchema => "Inspect the selected storage backend; do not silently reset it.",
         AuthErrorCode.StorageInsecure => "Use a private local directory and restrict its permissions to the current user.",
+        AuthErrorCode.AuthenticationRequirementNotMet => "Run explicit login with requirements the provider supports.",
         AuthErrorCode.SessionBusy or AuthErrorCode.OperationSuperseded => "Retry the command after the current operation completes.",
         _ => "Inspect the failure before retrying; do not automatically replay token requests."
     };
@@ -61,6 +62,7 @@ public sealed class CliAuthException : Exception
         AuthErrorCode.DestinationNotAllowed => "The HTTP destination is not allowed.",
         AuthErrorCode.InvalidRequest => "The authentication request is invalid.",
         AuthErrorCode.StorageInsecure => "The storage location is not private to the current user.",
+        AuthErrorCode.AuthenticationRequirementNotMet => "The login did not satisfy the requested authentication requirements.",
         _ => throw new ArgumentOutOfRangeException(nameof(code))
     };
 }

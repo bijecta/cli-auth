@@ -8,22 +8,24 @@ namespace Bijecta.CliAuth.Core;
 internal sealed class LoginTokenValidator(TimeProvider _time, ProviderDiscovery _discovery)
 {
     internal async Task<ValidatedLogin> ValidateResponseAsync(OidcProfile profile, ProviderMetadata provider,
-        string raw, string? nonce, DateTimeOffset started, CancellationToken ct)
+        string raw, string? nonce, DateTimeOffset started,
+        (IReadOnlyList<string> AcrValues, TimeSpan? MaxAge, string? Claims) request, CancellationToken ct)
     {
         using var json = ProtocolJson.Parse(raw);
         var root = json.RootElement;
         var token = ParseAccessToken(root, profile.Scopes, profile.Scopes, started);
         var idToken = ProtocolJson.Required(root, "id_token");
         var refresh = OptionalRefreshToken(root);
-        var subject = await ValidateIdTokenAsync(profile, provider, idToken, token.Value, nonce, refreshing: false, ct)
+        var (subject, context) = await ValidateIdTokenAsync(profile, provider, idToken, token.Value, nonce, refreshing: false, ct)
             .ConfigureAwait(false);
+        context = CheckRequest(context, request.AcrValues, request.MaxAge);
 
         ct.ThrowIfCancellationRequested();
         if (token.StoredExpiresAtUtc - _time.GetUtcNow() <= profile.ExpiryMargin)
         {
             throw new CliAuthException(AuthErrorCode.TokenLifetimeTooShort);
         }
-        return new ValidatedLogin(token, subject, profile.Issuer, profile.ClientId, refresh);
+        return new ValidatedLogin(token, subject, profile.Issuer, profile.ClientId, refresh, context);
     }
 
     // Refresh responses follow the login rules, except that the ID token is optional and, when present, must name the
@@ -39,7 +41,7 @@ internal sealed class LoginTokenValidator(TimeProvider _time, ProviderDiscovery 
         if (root.TryGetProperty("id_token", out _))
         {
             var idToken = ProtocolJson.Required(root, "id_token");
-            var refreshed = await ValidateIdTokenAsync(profile, provider, idToken, token.Value, nonce: null, refreshing: true, ct)
+            var (refreshed, _) = await ValidateIdTokenAsync(profile, provider, idToken, token.Value, nonce: null, refreshing: true, ct)
                 .ConfigureAwait(false);
             if (!string.Equals(refreshed, subject, StringComparison.Ordinal))
             {
@@ -91,7 +93,70 @@ internal sealed class LoginTokenValidator(TimeProvider _time, ProviderDiscovery 
     private static string? OptionalRefreshToken(JsonElement root) =>
         root.TryGetProperty("refresh_token", out _) ? ProtocolJson.Required(root, "refresh_token") : null;
 
-    private async Task<string> ValidateIdTokenAsync(OidcProfile profile, ProviderMetadata provider, string idToken,
+    // The request is checked against what the ID token states, never against the claims request: a provider may
+    // honour or ignore `claims`, but a missing acr or a stale auth_time means the login is not the one asked for.
+    private AuthenticationContext CheckRequest(AuthenticationContext context, IReadOnlyList<string> acrValues, TimeSpan? maxAge)
+    {
+        if (acrValues.Count > 0 && (context.Acr is null || !acrValues.Contains(context.Acr, StringComparer.Ordinal)))
+        {
+            throw new CliAuthException(AuthErrorCode.AuthenticationRequirementNotMet);
+        }
+
+        if (maxAge is { } age)
+        {
+            // The same 60-second skew allowance as the ID token lifetime.
+            if (context.AuthTime is not { } authTime ||
+                (_time.GetUtcNow() - authTime).TotalSeconds > age.TotalSeconds + 60)
+            {
+                throw new CliAuthException(AuthErrorCode.AuthenticationRequirementNotMet);
+            }
+        }
+
+        return context with { AcceptedAcrValues = acrValues };
+    }
+
+    private static AuthenticationContext ReadContext(JwtSecurityToken jwt)
+    {
+        var acr = jwt.Payload.TryGetValue("acr", out var acrValue) && acrValue is string text && text.Length > 0 ? text : null;
+        var amr = new List<string>();
+        if (jwt.Payload.TryGetValue("amr", out var amrValue))
+        {
+            // A non-array amr is treated as absent.
+            if (amrValue is JsonElement { ValueKind: JsonValueKind.Array } element)
+            {
+                amr.AddRange(element.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!));
+            }
+            else if (amrValue is System.Collections.IEnumerable items and not string)
+            {
+                amr.AddRange(items.OfType<string>());
+            }
+        }
+
+        DateTimeOffset? authTime = null;
+        if (jwt.Payload.TryGetValue("auth_time", out var timeValue))
+        {
+            double? seconds = timeValue switch
+            {
+                long l => l,
+                int i => i,
+                double d when double.IsFinite(d) => d,
+                JsonElement { ValueKind: JsonValueKind.Number } n when n.TryGetDouble(out var d) && double.IsFinite(d) => d,
+                _ => null
+            };
+            try
+            {
+                authTime = seconds is { } s ? DateTimeOffset.FromUnixTimeSeconds((long)Math.Floor(s)) : null;
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                authTime = null;
+            }
+        }
+
+        return new AuthenticationContext(acr, amr.AsReadOnly(), authTime, []);
+    }
+
+    private async Task<(string Subject, AuthenticationContext Context)> ValidateIdTokenAsync(OidcProfile profile, ProviderMetadata provider, string idToken,
         string accessToken, string? nonce, bool refreshing, CancellationToken ct)
     {
         var handler = new JwtSecurityTokenHandler
@@ -150,7 +215,7 @@ internal sealed class LoginTokenValidator(TimeProvider _time, ProviderDiscovery 
         }
 
         var subject = principal.FindFirst("sub")?.Value;
-        return string.IsNullOrWhiteSpace(subject) ? throw new CliAuthException(AuthErrorCode.ProtocolFailure) : subject;
+        return string.IsNullOrWhiteSpace(subject) ? throw new CliAuthException(AuthErrorCode.ProtocolFailure) : (subject, ReadContext(jwt));
     }
 
     // A refreshed ID token may repeat the original login's nonce (OIDC Core 12.2), which is not stored.

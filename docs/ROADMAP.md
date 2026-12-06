@@ -368,6 +368,11 @@ Progress (branch `milestone-5/core-requests`):
   (browser and device), plus host-chosen `additionalAuthorizationParameters` (for example Auth0's
   `audience`) on the authorization, device, and refresh requests. Validated locally; none is part
   of the session key. Verified locally on net10.0 and net11.0; hosted CI pending.
+- [x] Authentication context at login: the ID token's `acr` must equal (ordinal) one requested value and
+  `auth_time` must satisfy `max_age` (60 s skew), else `AuthenticationRequirementNotMet` and nothing is
+  stored; `LoginResult` reports `AuthenticationContext`, `AuthenticationMethods` (`amr`, recorded only),
+  and `AuthenticatedAtUtc`. `client_secret` and client assertion names are now reserved. Verified locally on
+  net10.0 and net11.0; hosted CI pending. Next: store the context and check it on refresh.
 
 Done when: the example CLI calls a protected API with automatic refresh, AOT-published,
 on all three OSes.

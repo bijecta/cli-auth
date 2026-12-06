@@ -97,7 +97,8 @@ internal sealed class DeviceAuthenticationProtocol
                 {
                     if (tokens.HttpStatusCode != HttpStatusCode.OK) { throw Failure(); }
                     return await new LoginTokenValidator(_time, _discovery).ValidateResponseAsync(
-                        profile, provider, tokens.Raw!, nonce: null, pollStarted, transaction).ConfigureAwait(false);
+                        profile, provider, tokens.Raw!, nonce: null, pollStarted,
+                        AuthenticationRequest.Effective(profile, options), transaction).ConfigureAwait(false);
                 }
                 // Only real OAuth error responses may continue polling; redirects/5xx are terminal.
                 if (tokens.HttpStatusCode != HttpStatusCode.BadRequest) { throw Failure(tokens.Error); }

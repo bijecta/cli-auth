@@ -81,7 +81,8 @@ internal static class ContractValidation
     {
         "client_id", "redirect_uri", "response_type", "scope", "state", "nonce", "code_challenge",
         "code_challenge_method", "prompt", "login_hint", "acr_values", "max_age", "claims", "grant_type", "code",
-        "code_verifier", "refresh_token", "device_code", "request", "request_uri"
+        "code_verifier", "refresh_token", "device_code", "request", "request_uri", "client_secret", "client_assertion",
+        "client_assertion_type"
     };
 
     internal const int MaxClaimsRequestBytes = 8192;
