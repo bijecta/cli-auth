@@ -384,8 +384,9 @@ PR B, Extensions:
 - [x] Step-up challenge parsing: RFC 9470 and Entra claims challenges into `StepUpChallenge` and
   `StepUpRequiredException` (new `ExtensionsTests` project).
 - [ ] `AddCliAuth` with source-generated configuration binding.
-- [ ] Token-attaching HTTP handler: origin allow-list, one renewal after a plain 401, step-up challenges as
+- [x] Token-attaching HTTP handler: origin allow-list, one renewal after a plain 401, step-up challenges as
   `StepUpRequiredException`.
+  (`CliAuthHandler`; ADR 0001 section added).
 - [ ] ADR 0001 update and usage docs.
 
 PR C, example:

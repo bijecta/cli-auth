@@ -73,3 +73,20 @@ deferred, will use the same transport.
 Rejected: an `IWebProxy` option only (too narrow: no custom CA or client
 certificates), and accepting a host `HttpClient` (Core could not guarantee its own
 deadlines, size bounds, and redirect policy on a client the host configured).
+
+## Token-attaching HTTP handler (2026-12-06)
+
+`CliAuthHandler` (Extensions) attaches a profile's access token to outgoing requests and keeps the
+401 behaviour out of host code.
+
+- **Origin allow-list.** The host names the API origins (scheme, host, port; `https`, or `http` only for
+  loopback). A request to any other origin, or one that already has an `Authorization` header, fails
+  before the token is read, so a token never reaches an unlisted host.
+- **One renewal.** After a 401 whose Bearer challenge is `invalid_token` or bare, the handler renews once
+  through `RenewAccessTokenAsync` and resends, only for requests without a body (a body cannot be replayed
+  safely). A second 401 is returned to the caller. Other 401 challenges and other statuses pass through.
+- **Environment tokens are never renewed.** The 401 is returned; the host owns that credential.
+- **Redirects.** The handler does not follow redirects itself. When the inner `SocketsHttpHandler`
+  follows one to another origin, it drops `Authorization`; a test pins that behaviour.
+- **Step-up is typed.** An RFC 9470 or Entra claims challenge becomes `StepUpRequiredException` carrying
+  the requirements, which the host passes to a new login. The library never starts that login.
