@@ -110,7 +110,9 @@ internal sealed class SessionCoordinator
             }
             ValidateCandidate(registration, candidate);
             var committed = new StoredSession(NextGeneration(current), Guid.NewGuid(), SessionLifecycleState.Active,
-                candidate.AccessToken, candidate.RefreshToken, candidate.Issuer, candidate.ClientId, candidate.Subject);
+                candidate.AccessToken, candidate.RefreshToken, candidate.Issuer, candidate.ClientId, candidate.Subject,
+                acr: candidate.Context.Acr, amr: candidate.Context.Amr, authTime: candidate.Context.AuthTime,
+                acceptedAcrValues: candidate.Context.AcceptedAcrValues);
             await WriteAsync(registration.Key, committed, ct).ConfigureAwait(false);
             return new LoginResult(candidate.Subject, candidate.Issuer, candidate.AccessToken.StoredExpiresAtUtc,
                 candidate.AccessToken.GrantedScopes, registration.Profile.Persistence, candidate.Context.Acr,
@@ -249,8 +251,18 @@ internal sealed class SessionCoordinator
         {
             ContractValidation.Identifier(result.RefreshToken, AuthErrorCode.ProtocolFailure);
         }
+        // The check uses the acr values the last login accepted, so a step-up login survives refresh. A refreshed ID
+        // token without an acr, or a login that requested none, is not checked. The stored session is kept as is.
+        var refreshed = result.Context;
+        if (refreshed?.Acr is { } refreshedAcr && current.AcceptedAcrValues.Count > 0 &&
+            !current.AcceptedAcrValues.Contains(refreshedAcr, StringComparer.Ordinal))
+        {
+            throw new CliAuthException(AuthErrorCode.ReauthenticationRequired);
+        }
         var committed = new StoredSession(NextGeneration(current), current.Epoch, SessionLifecycleState.Active, token,
-            result.RefreshToken ?? current.RefreshToken, current.Issuer, current.ClientId, current.Subject);
+            result.RefreshToken ?? current.RefreshToken, current.Issuer, current.ClientId, current.Subject,
+            acr: refreshed?.Acr ?? current.Acr, amr: refreshed?.Amr.Count > 0 ? refreshed.Amr : current.Amr,
+            authTime: refreshed?.AuthTime ?? current.AuthTime, acceptedAcrValues: current.AcceptedAcrValues);
         // The provider may already have rotated the refresh token: commit even if the caller cancels meanwhile.
         await WriteAsync(registration.Key, committed, CancellationToken.None).ConfigureAwait(false);
         if (token.StoredExpiresAtUtc - _time.GetUtcNow() <= registration.Profile.ExpiryMargin)

@@ -9,8 +9,9 @@ public sealed class RefreshCoordinatorTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     // Inside the 60-second hard margin: the cached token must not be returned.
-    private static StoredSession Expiring(OidcProfile profile, long generation = 2, Guid? epoch = null) =>
-        Session(profile, expiry: CoreTestData.Now.AddSeconds(30), generation: generation, epoch: epoch);
+    private static StoredSession Expiring(OidcProfile profile, long generation = 2, Guid? epoch = null,
+        AuthenticationContext? context = null) =>
+        Session(profile, expiry: CoreTestData.Now.AddSeconds(30), generation: generation, epoch: epoch, context: context);
 
     // Inside the 5-minute early margin of a one-hour token, outside the hard margin.
     private static StoredSession Early(OidcProfile profile) => Session(profile, expiry: CoreTestData.Now.AddMinutes(4),
@@ -342,5 +343,89 @@ public sealed class RefreshCoordinatorTests
         await fixture.SeedAsync(original);
         Assert.Same(original.AccessToken, await fixture.Auth().GetAccessTokenAsync("work", Ct));
         Assert.Equal(0, fixture.Protocol.RefreshCalls);
+    }
+
+    private const string Basic = "urn:example:basic";
+    private const string Mfa = "urn:example:mfa";
+    private static readonly DateTimeOffset LoginTime = CoreTestData.Now.AddMinutes(-30);
+
+    private static AuthenticationContext StepUp(string acr = Mfa, params string[] accepted) =>
+        new(acr, ["pwd", "otp"], LoginTime, accepted.Length == 0 ? [Mfa] : accepted);
+
+    [Fact]
+    public async Task RefreshKeepsStepUpAcrAcceptedByLastLogin()
+    {
+        var fixture = new Fixture(CoreTestData.Profile(name: "work", scopes: ["api.read"], acrValues: [Basic]));
+        await fixture.SeedAsync(Expiring(fixture.Profile, context: StepUp()));
+        fixture.Protocol.Refresh = (_, _, _) => Task.FromResult(Refreshed(
+            context: new AuthenticationContext(Mfa, [], null, [])));
+
+        await fixture.Auth().GetAccessTokenAsync("work", Ct);
+
+        var status = await fixture.Auth().GetStatusAsync("work", Ct);
+        Assert.Equal(Mfa, status.AuthenticationContext);
+        Assert.Equal([Mfa], (await fixture.ReadAsync())!.AcceptedAcrValues);
+    }
+
+    [Fact]
+    public async Task RefreshWithAcrOutsideAcceptedSetFails()
+    {
+        var fixture = new Fixture();
+        var seeded = Expiring(fixture.Profile, context: StepUp());
+        await fixture.SeedAsync(seeded);
+        fixture.Protocol.Refresh = (_, _, _) => Task.FromResult(Refreshed(
+            context: new AuthenticationContext(Basic, ["pwd"], null, [])));
+
+        var error = await Assert.ThrowsAsync<CliAuthException>(() => fixture.Auth().GetAccessTokenAsync("work", Ct));
+
+        Assert.Equal(AuthErrorCode.ReauthenticationRequired, error.ErrorCode);
+        var stored = (await fixture.ReadAsync())!;
+        Assert.Equal(SessionLifecycleState.Active, stored.State);
+        Assert.Equal(seeded.Generation, stored.Generation);
+        Assert.Equal("synthetic-cached-access", stored.AccessToken!.Value);
+        Assert.Equal("synthetic-refresh", stored.RefreshToken);
+        Assert.Equal(Mfa, stored.Acr);
+    }
+
+    [Fact]
+    public async Task RefreshWithoutAcrKeepsRecorded()
+    {
+        var fixture = new Fixture();
+        await fixture.SeedAsync(Expiring(fixture.Profile, context: StepUp()));
+        fixture.Protocol.Refresh = (_, _, _) => Task.FromResult(Refreshed(
+            context: new AuthenticationContext(null, ["hwk"], null, [])));
+
+        await fixture.Auth().GetAccessTokenAsync("work", Ct);
+
+        var stored = (await fixture.ReadAsync())!;
+        Assert.Equal(Mfa, stored.Acr);
+        Assert.Equal(["hwk"], stored.Amr);
+        Assert.Equal(LoginTime, stored.AuthTime);
+        Assert.Equal([Mfa], stored.AcceptedAcrValues);
+    }
+
+    [Fact]
+    public async Task RefreshWithoutAnIdTokenKeepsTheWholeRecordedContext()
+    {
+        var fixture = new Fixture();
+        await fixture.SeedAsync(Expiring(fixture.Profile, context: StepUp()));
+        await fixture.Auth().GetAccessTokenAsync("work", Ct);
+        var stored = (await fixture.ReadAsync())!;
+        Assert.Equal(Mfa, stored.Acr);
+        Assert.Equal(["pwd", "otp"], stored.Amr);
+        Assert.Equal(LoginTime, stored.AuthTime);
+    }
+
+    [Fact]
+    public async Task NoAcrRequestedMeansNoRefreshCheck()
+    {
+        var fixture = new Fixture();
+        await fixture.SeedAsync(Expiring(fixture.Profile, context: new AuthenticationContext(Basic, [], null, [])));
+        fixture.Protocol.Refresh = (_, _, _) => Task.FromResult(Refreshed(
+            context: new AuthenticationContext("urn:example:other", [], null, [])));
+
+        await fixture.Auth().GetAccessTokenAsync("work", Ct);
+
+        Assert.Equal("urn:example:other", (await fixture.ReadAsync())!.Acr);
     }
 }

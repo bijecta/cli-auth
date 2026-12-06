@@ -10,21 +10,24 @@ internal static class CoordinatorTestData
 
     internal static ValidatedLogin Candidate(OidcProfile profile, string subject = "synthetic-subject",
         DateTimeOffset? expiry = null, string? refreshToken = "synthetic-refresh", IEnumerable<string>? scopes = null,
-        Uri? issuer = null, string? clientId = null) => new(
+        Uri? issuer = null, string? clientId = null, AuthenticationContext? context = null) => new(
         new AccessToken("synthetic-access-" + subject, expiry ?? CoreTestData.Now.AddMinutes(5), scopes ?? profile.Scopes),
-        subject, issuer ?? profile.Issuer, clientId ?? profile.ClientId, refreshToken);
+        subject, issuer ?? profile.Issuer, clientId ?? profile.ClientId, refreshToken, context);
 
     internal static ValidatedRefresh Refreshed(string value = "synthetic-refreshed-access", DateTimeOffset? expiry = null,
-        string? refreshToken = "synthetic-rotated-refresh", IEnumerable<string>? scopes = null) => new(
+        string? refreshToken = "synthetic-rotated-refresh", IEnumerable<string>? scopes = null,
+        AuthenticationContext? context = null) => new(
         new AccessToken(value, expiry ?? CoreTestData.Now.AddHours(1), scopes ?? ["api.read"],
-            obtainedAtUtc: CoreTestData.Now), refreshToken);
+            obtainedAtUtc: CoreTestData.Now), refreshToken, context);
 
     internal static StoredSession Session(OidcProfile profile, DateTimeOffset? expiry = null,
         string? refreshToken = "synthetic-refresh", SessionLifecycleState state = SessionLifecycleState.Active,
-        long generation = 0, Guid? epoch = null, DateTimeOffset? obtained = null) => new(generation, epoch ?? Guid.NewGuid(), state,
+        long generation = 0, Guid? epoch = null, DateTimeOffset? obtained = null,
+        AuthenticationContext? context = null) => new(generation, epoch ?? Guid.NewGuid(), state,
         new AccessToken("synthetic-cached-access", expiry ?? CoreTestData.Now.AddMinutes(5), profile.Scopes,
             obtainedAtUtc: obtained),
-        refreshToken, profile.Issuer, profile.ClientId, "synthetic-cached-subject");
+        refreshToken, profile.Issuer, profile.ClientId, "synthetic-cached-subject", acr: context?.Acr, amr: context?.Amr,
+        authTime: context?.AuthTime, acceptedAcrValues: context?.AcceptedAcrValues);
 
     internal static TaskCompletionSource<T> Signal<T>() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 

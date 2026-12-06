@@ -372,7 +372,13 @@ Progress (branch `milestone-5/core-requests`):
   `auth_time` must satisfy `max_age` (60 s skew), else `AuthenticationRequirementNotMet` and nothing is
   stored; `LoginResult` reports `AuthenticationContext`, `AuthenticationMethods` (`amr`, recorded only),
   and `AuthenticatedAtUtc`. `client_secret` and client assertion names are now reserved. Verified locally on
-  net10.0 and net11.0; hosted CI pending. Next: store the context and check it on refresh.
+  net10.0 and net11.0; hosted CI pending.
+- [x] Authentication context stored and checked on refresh: the session record keeps `acr`, `amr`,
+  `auth_time`, and the acr values the last login accepted (optional `authentication` object, schema
+  version 1); `SessionStatus` reports the same three values. A refreshed ID token's values replace the
+  recorded ones when present; a refreshed `acr` outside the accepted set fails with
+  `ReauthenticationRequired` and keeps the stored session; `max_age` is not applied on refresh. Verified
+  locally on net10.0 and net11.0; hosted CI pending.
 
 Done when: the example CLI calls a protected API with automatic refresh, AOT-published,
 on all three OSes.
