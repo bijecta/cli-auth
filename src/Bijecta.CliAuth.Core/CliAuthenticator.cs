@@ -46,6 +46,10 @@ public sealed class CliAuthenticator : ICliAuthenticator
         _coordinator.GetAccessTokenAsync(profile, cancellationToken);
 
     /// <inheritdoc />
+    public Task<AccessToken> RenewAccessTokenAsync(string profile, AccessToken rejected, CancellationToken cancellationToken = default) =>
+        _coordinator.RenewAccessTokenAsync(profile, rejected, cancellationToken);
+
+    /// <inheritdoc />
     public Task<SessionStatus> GetStatusAsync(string profile, CancellationToken cancellationToken = default) =>
         _coordinator.GetStatusAsync(profile, cancellationToken);
 

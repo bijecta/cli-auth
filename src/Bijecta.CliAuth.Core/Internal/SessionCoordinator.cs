@@ -167,6 +167,29 @@ internal sealed class SessionCoordinator
         {
             return environmentToken;
         }
+        return await AcquireTokenAsync(registration, rejected: null, ct).ConfigureAwait(false);
+    }
+
+    // An API rejected `rejected` (TOK-03). Same lock, read, and RefreshAsync path as GetAccessTokenAsync, so the
+    // acr check and the commit rules apply unchanged; never starts interaction.
+    internal async Task<AccessToken> RenewAccessTokenAsync(string profile, AccessToken rejected, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var registration = Resolve(profile);
+        if (rejected is null)
+        {
+            throw new CliAuthException(AuthErrorCode.InvalidRequest);
+        }
+        // An environment token cannot be renewed: nothing is read, locked, or sent.
+        if (TryEnvironmentToken(registration.Profile) is not null)
+        {
+            throw new CliAuthException(AuthErrorCode.ReauthenticationRequired);
+        }
+        return await AcquireTokenAsync(registration, rejected, ct).ConfigureAwait(false);
+    }
+
+    private async Task<AccessToken> AcquireTokenAsync(Registration registration, AccessToken? rejected, CancellationToken ct)
+    {
         await using var lease = await AcquireAsync(registration.Key, ct).ConfigureAwait(false);
         var current = await ReadAsync(registration, ct).ConfigureAwait(false);
         if (current?.State == SessionLifecycleState.RefreshInProgress)
@@ -177,6 +200,16 @@ internal sealed class SessionCoordinator
             throw new CliAuthException(AuthErrorCode.ReauthenticationRequired);
         }
         var status = SessionStatusEvaluator.Evaluate(current, _time, registration.Profile.ExpiryMargin);
+        if (rejected is not null && status.Kind is SessionStatusKind.Available or SessionStatusKind.RefreshRequired &&
+            string.Equals(current!.AccessToken!.Value, rejected.Value, StringComparison.Ordinal))
+        {
+            // Still the rejected token: refresh regardless of expiry. Failures propagate; no stale fallback.
+            if (current.RefreshToken is null)
+            {
+                throw new CliAuthException(AuthErrorCode.ReauthenticationRequired);
+            }
+            return await RefreshAsync(registration, current, TimeSpan.FromSeconds(20), ct).ConfigureAwait(false);
+        }
         if (status.Kind == SessionStatusKind.Available)
         {
             if (!InsideEarlyRefreshMargin(registration.Profile, current!))
