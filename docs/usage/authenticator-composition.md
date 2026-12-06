@@ -210,7 +210,10 @@ contract is in the constructor's XML documentation and
 [ADR 0001](../decisions/0001-protocol-ownership-and-extension-boundaries.md), "Custom
 transport".
 
-A corporate proxy:
+A corporate proxy (the snippet needs `using System.Net;`). The example sets
+`AllowAutoRedirect = false` because Core never follows redirects itself; a handler that
+follows them would send the request, including credentials, wherever the provider or a
+proxy points it:
 
 ```csharp
 using var handler = new SocketsHttpHandler
@@ -231,8 +234,10 @@ else is `InvalidConfiguration`).
 - **Thread safety.** The handler must be safe for concurrent use; one authenticator can
   run several operations at once.
 - **What still applies.** Core's per-request deadlines, response-size bounds,
-  endpoint-origin checks, and no-automatic-redirect policy stay in force. Handler
-  exceptions surface as `NetworkFailure`.
+  endpoint-origin checks, and no-automatic-redirect policy still apply to the requests
+  Core makes. The redirect policy only covers redirects Core would follow: a handler that
+  follows redirects itself, or relaxes TLS validation, takes that responsibility on, and
+  Core cannot see or constrain what it does. Handler exceptions surface as `NetworkFailure`.
 - **Custom certificate authorities.** To trust a private CA, set
   `SslOptions.RemoteCertificateValidationCallback` on the `SocketsHttpHandler`. Validation
   policy is the host's responsibility: Core does not inspect it, and a callback that
