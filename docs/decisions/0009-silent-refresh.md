@@ -189,21 +189,64 @@ coordinates on its own. This can be revisited if a real consumer needs it.
   status depend on storage that acquisition does not touch, and a broken keyring could hide
   a working override.
 
+## Renewal after a 401 and acr on refresh (2026-12)
+
+Decided for milestone 5, with the maintainer.
+
+### Renewal after a 401 (TOK-03)
+
+`ICliAuthenticator.RenewAccessTokenAsync(profile, rejected, ct)` is for the host's HTTP layer after an API
+answered 401 to `rejected`. It runs the same path as `GetAccessTokenAsync`, under the same session lease, so
+the commit rules and the acr check below apply unchanged:
+
+- The stored access token equals `rejected` (ordinal comparison of the value): refresh with the stored refresh
+  token whatever the token's expiry, and return the new token. A refresh failure propagates; the rejected token
+  is never returned as a fallback.
+- The stored token differs (another caller or process already renewed, or a delayed 401 for an old token
+  arrived): return the stored token, refreshing only if it is itself near expiry. A late 401 therefore cannot
+  invalidate a newer token.
+- An environment token (`AccessTokenEnvironmentVariable` set) is rejected with `ReauthenticationRequired`
+  before any lock, store read, or network call: the library never owns that token.
+- A signed-out session, a session without a refresh token, or a rejected refresh token is
+  `ReauthenticationRequired`, as for acquisition. Renewal never starts interaction; the host decides.
+- A null `rejected` is `InvalidRequest`.
+
+Adding the member to `ICliAuthenticator` is source-breaking for custom implementations. That is accepted before
+1.0, as for the other contract changes in this ADR. It is not a change to the stored record.
+
+### Authentication context on refresh
+
+The session record keeps the ID token's `acr`, `amr`, and `auth_time` and the acr values the last login accepted
+(`acceptedAcrValues`), as optional fields of schema version 1. New builds read older records; older builds
+need not read new ones. See [ADR 0010](0010-provider-compatibility.md) section 6 for how login requests and
+checks them.
+
+- A refreshed ID token, when the provider returns one, updates the recorded `acr`, `amr`, and `auth_time` for
+  the values it carries; absent values keep the recorded ones.
+- **A refreshed `acr` outside the last login's accepted set is `ReauthenticationRequired` and keeps the
+  session.** The check uses the values the last login accepted, not the profile's defaults: a step-up login
+  (`acr=mfa` over a profile default of `acr=1`) must not be discarded at its first refresh. A refreshed ID token
+  without an `acr`, or a login that requested no `acr`, is not checked. The stored session stays as it was
+  (no credential-free marker), like the other validation failures in "Validating the response"; the host
+  decides whether to start a login.
+- Refresh does not re-apply `max_age`. Refreshing is not a new authentication, and `auth_time` of a refreshed
+  ID token is the original login's.
+
 ## Not decided here
 
-- Reacting to an HTTP 401 with a refresh, and never letting a delayed 401 from an
-  old token invalidate a newer one (TOK-03), belong to the HTTP message handler in
-  the roadmap's integration-layer milestone (milestone 5 since the 2026-12-02 re-plan).
 - Starting an interactive login after `ReauthenticationRequired`, as kubelogin
   does, is a host or integration-layer choice, not Core's.
-- Step-up and MFA claims during refresh belong to the integration-layer milestone, with the MFA request options.
+- What the HTTP handler does on a 401 (when it renews, resends, or reports a step-up challenge) belongs to the
+  Extensions package and is recorded in [ADR 0001](0001-protocol-ownership-and-extension-boundaries.md) when it
+  lands. Core only supplies `RenewAccessTokenAsync`.
 
 ## Consequences
 
 - `OidcProfile` gains `refreshAhead`, `AccessToken` gains `ObtainedAtUtc`, and
   `IAuthenticationProtocol` gains a member. These are source-breaking for custom
   protocol implementations; acceptable before 1.0. The record keeps schema
-  version 1, because the new field is optional.
+  version 1, because the new field is optional. `ICliAuthenticator.RenewAccessTokenAsync`
+  (2026-12) is source-breaking for custom authenticators in the same way.
 - Tokens are refreshed up to 5 minutes before expiry by default, so providers see
   somewhat more refresh requests than with expiry-only refresh.
 - The parent SPECS TOK-04 and ARCHITECTURE refresh section are updated to match.

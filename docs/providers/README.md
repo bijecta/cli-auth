@@ -28,8 +28,10 @@ section 5).
   is rejected). Not rotating is not a failure. The ✅ means the library handled that behaviour.
 - **Revocation advertised** records whether discovery lists a `revocation_endpoint`. The library does not call it
   yet (remote revocation is deferred).
-- **MFA request** is whether the provider honours `acr_values`, `max_age`, and `prompt=login` (roadmap
-  milestone 5).
+- **MFA request** is whether the provider honours `acr_values`, `max_age`, and `prompt=login`. The library
+  detects an ignored request (it fails the login with `AuthenticationRequirementNotMet`) and matches `acr`
+  strictly, so a ✅ also means the provider echoed the requested value
+  ([ADR 0010](../decisions/0010-provider-compatibility.md) section 6). Cells stay "not tested" until a hosted run.
 
 ## Tested against
 
@@ -54,8 +56,8 @@ the [guide](duende.md).
 
 <a id="auth0-3"></a>3. Auth0 (free plan, hosted tenant): browser, device, refresh with strict rotation (0 s
 overlap), and session reuse pass; consent denial is skipped (first-party applications get no consent screen).
-Auth0 needs a fixed registered callback port, and the library cannot yet send the `audience` parameter, so the
-access token is for Auth0's `/userinfo` only. See the [guide](auth0.md).
+Auth0 needs a fixed registered callback port, and a token for your own API needs the `audience` parameter, which
+a profile sends through `additionalAuthorizationParameters` (the hosted check is pending). See the [guide](auth0.md).
 
 <a id="entra-4"></a>4. Microsoft Entra ID (free directory, single tenant): browser, device, refresh (*Rotates*), and
 session reuse pass; consent denial is skipped (admin consent). Only single-tenant issuers work, because the `common` and `organizations` issuers are

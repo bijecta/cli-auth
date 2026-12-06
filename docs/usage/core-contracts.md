@@ -61,8 +61,11 @@ scoped IP-loopback HTTP development exception is off by default.
 
 Login flow is selected per call, not part of the account identity. Browser is the
 default. Device login requires an asynchronous presentation callback and rejects
-browser-only account hints and reauthentication options. There is no arbitrary
-parameter dictionary or automatic flow fallback. The presentation data includes
+browser-only account hints and reauthentication options. There is no automatic flow
+fallback, and no free-form parameter dictionary: the only extra request values are the
+typed, validated `acrValues`, `maxAge`, and `claimsRequest`, and the host-chosen
+`additionalAuthorizationParameters` list with reserved names rejected
+([composition](authenticator-composition.md), "MFA requests and authorization parameters"). The presentation data includes
 the user code, verification URI, optional complete URI, and expiry, never a device code.
 
 ## Isolation and sensitive values
@@ -83,6 +86,19 @@ because the library never decodes a token. `ExpiresAtUtc` is therefore
 `DateTimeOffset?`: code that checks expiry must treat `null` as unknown, never as
 valid forever. A `StoredSession` rejects an environment token (`InvalidRequest`), so
 one can never reach storage. This is a deliberate pre-1.0 breaking change.
+
+`LoginResult` and `SessionStatus` also carry the authentication context the provider
+reported: `AuthenticationContext` (`acr`), `AuthenticationMethods` (`amr`, recorded, never
+validated), and `AuthenticatedAtUtc` (`auth_time`), null or empty when unknown. `StoredSession`
+keeps the same values and `AcceptedAcrValues`, the acr values the last login accepted; a
+refreshed `acr` must be one of them. A login that misses a requested `acr` or `maxAge` fails with
+`AuthErrorCode.AuthenticationRequirementNotMet` (appended last) and stores nothing. The session
+schema stays version 1: the fields are optional, and older records read as having no context.
+
+`ICliAuthenticator.RenewAccessTokenAsync(profile, rejected)` replaces a token an API rejected
+(TOK-03): it refreshes only when the stored token is still the rejected one, and returns a newer
+stored token without network I/O. Environment tokens fail with ReauthenticationRequired. It is a
+source-breaking member for custom implementations ([ADR 0009](../decisions/0009-silent-refresh.md)).
 
 When a profile's environment variable is set, status and listing report
 `SessionStatusKind.EnvironmentOverride` with no expiry or subject. See
