@@ -32,6 +32,10 @@ its cancellation token for any asynchronous work. Core stops awaiting an uncoope
 callback at expiry/cancellation, but cannot forcibly stop arbitrary host code.
 Browser-only login hints and forced reauthentication are rejected for this flow.
 
+Device login suits SSH sessions and containers. `SystemBrowserEnvironment.IsLikelyAvailable()` is an advisory hint for
+choosing it (see [browser login](browser-login.md)); a host that uses it should still let the user override the choice.
+The sample does this when `--flow` is omitted and prints the reason.
+
 ## Implementation
 
 1. `AuthenticationProtocol` selects the internal browser or device implementation.

@@ -14,7 +14,12 @@ var clientId = new Option<string>("--client-id") { Required = true, Description 
 var scopes = new Option<string[]>("--scope") { Description = "Repeat for each requested scope; openid is always included." };
 var port = new Option<int>("--callback-port") { Description = "Registered loopback port; default 0 selects a dynamic port." };
 var allowHttp = new Option<bool>("--allow-loopback-http") { Description = "Allow HTTP for an IP-literal loopback development issuer only." };
-var flow = new Option<string>("--flow") { DefaultValueFactory = _ => "browser", Description = "Login flow: browser or device." };
+var flow = new Option<string>("--flow")
+{
+    Description = "Login flow: browser or device. Without it, the sample opens a browser unless the environment suggests none is usable (SSH, no display), then uses device login."
+};
+// Any other value is a parse error before a command runs.
+flow.AcceptOnlyFromAmong("browser", "device");
 var storageDir = new Option<string>("--storage-dir")
 {
     Required = true,
@@ -58,7 +63,17 @@ SocketsHttpHandler? ProxyHandler(ParseResult parse)
     return new SocketsHttpHandler { Proxy = new WebProxy(uri), UseProxy = true, AllowAutoRedirect = false, UseCookies = false };
 }
 
-LoginOptions Options(ParseResult parse) => parse.GetValue(flow) switch
+// An explicit --flow always wins. Without it the advisory check decides, and the reason is reported.
+string ChooseFlow(ParseResult parse)
+{
+    if (parse.GetValue(flow) is { } chosen) { return chosen; }
+    var check = SystemBrowserEnvironment.IsLikelyAvailable();
+    if (check.IsLikelyAvailable) { return "browser"; }
+    Console.Error.WriteLine($"No browser is likely usable here; using device login ({check.Reason}). Pass --flow browser to override.");
+    return "device";
+}
+
+LoginOptions Options(ParseResult parse) => ChooseFlow(parse) switch
 {
     "browser" => new LoginOptions(),
     "device" => new LoginOptions(LoginFlow.Device, (prompt, ct) =>

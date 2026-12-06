@@ -50,6 +50,22 @@ policy; a transient discovery failure must not permanently poison the instance.
 - Automatically choose or fall back to another flow: may improve availability, but
   changes the interaction selected by the application without explicit intent.
 
+## Advisory browser check (2026-12-06)
+
+`SystemBrowserEnvironment.IsLikelyAvailable()` reports whether a system browser can probably be opened, with a
+reason (`Available`, `RemoteSession`, `NoDisplay`, `Container`). It is advisory: it never changes `LoginAsync`, and
+it reads only environment variables plus, on Linux, two container marker files.
+
+Heuristics, first match wins: an SSH variable (`SSH_CONNECTION`, `SSH_CLIENT`, `SSH_TTY`) means `RemoteSession` on
+every OS; Windows and macOS otherwise count as available; elsewhere, no `DISPLAY` and no `WAYLAND_DISPLAY` means
+`NoDisplay`, reported as `Container` on Linux when `/.dockerenv` or `/run/.containerenv` exists or `container` is set.
+A container with a forwarded display therefore still counts as available. Empty variables count as unset. There is no
+WSL special case: WSLg sets a display variable, and WSL without one reads as `NoDisplay`.
+
+The explicit-choice rule stands: the host decides the flow. The sample uses the check only when `--flow` is absent,
+prints the reason when it picks device login, and lets an explicit `--flow` win. A `LoginFlow.Auto` value was rejected
+because it would make Core switch interaction modes on a heuristic, which is the implicit fallback this ADR rules out.
+
 ## Consequences
 
 Registration is local and predictable. Commands that use local state remain usable
