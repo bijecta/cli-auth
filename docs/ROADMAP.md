@@ -46,13 +46,15 @@ HTTP and DI layer, then the first preview.
   47661460620), all seven checks green; `main` is at `e35c596`. Decided 2026-12-06 with the
   maintainer: one account per profile, `AccessToken` gains a source and an optional expiry
   (pre-1.0 breaking change), and an environment-variable override reported as its own status kind.
-- Milestone 5 (integration layer): PR A, Core (`milestone-5/core-requests`), and PR B, Extensions
-  (`milestone-5/extensions`), are complete locally; PR C (`milestone-5/example`: example API and CLI, example
-  smoke in CI, and the provider checks for `acr`, `audience`, and claims requests) is committed locally and
-  not pushed. The task plan is internal, in the parent workspace, outside Git.
-- **Next action:** open PR C; merge it after hosted CI and a providers workflow run (which needs the maintainer
-  to add `CLIAUTH_AUTH0_AUDIENCE` to the `providers` environment, or the Auth0 audience test stays skipped); then
-  start milestone 6.
+- Milestone 5 (integration layer): PR A, Core (#23, `f9a1a01`, hosted run 47682747487), and PR B, Extensions
+  (#24, `e61bb9d`, hosted run 47688235644 on the pull request and 47689445847 on `main`), are merged. PR C
+  (`milestone-5/example`: example API and CLI, example smoke in CI, the provider checks for `acr`, `audience`, and
+  claims requests, and the fixes from the final milestone review) is committed locally and not pushed. The task
+  plan is internal, in the parent workspace, outside Git.
+- **Next action:** push `milestone-5/example` and open PR C. Before merging, dispatch the providers workflow on
+  the branch (`workflow_dispatch`), if the `providers` environment's deployment-branch rules allow that branch;
+  otherwise the Auth0 and Entra evidence lands only after the merge. The Auth0 audience test stays skipped until the
+  maintainer adds `CLIAUTH_AUTH0_AUDIENCE` to that environment. Merge after hosted CI is green, then start milestone 6.
 
 ## Rules for every milestone
 
@@ -365,7 +367,7 @@ Delivery: PR A Core, PR B Extensions, PR C example CLI and API (decisions in ADR
 [0009](decisions/0009-silent-refresh.md), [0010](decisions/0010-provider-compatibility.md) section 6, and
 [0001](decisions/0001-protocol-ownership-and-extension-boundaries.md) for Extensions).
 
-PR A, Core (branch `milestone-5/core-requests`; verified locally on `net10.0` and `net11.0`, hosted CI pending):
+PR A, Core (branch `milestone-5/core-requests`; merged as #23):
 
 - [x] `acr_values`, `max_age`, and `claims` per profile or login, browser and device (`8f8a687`).
 - [x] `additionalAuthorizationParameters` (for example Auth0's `audience`) on authorization, device, and
@@ -376,11 +378,11 @@ PR A, Core (branch `milestone-5/core-requests`; verified locally on `net10.0` an
   outside the accepted set is `ReauthenticationRequired` and keeps the session (`7b5e413`).
 - [x] `RenewAccessTokenAsync` after a 401 (TOK-03; environment tokens rejected) (`d26b481`).
 - [x] Usage docs, provider guide, ADR 0009 and 0010 updates.
-- [ ] Hosted CI green and PR A merged. Local pass (macOS, 2026-12-06): both solutions build in Release with 0
+- [x] Hosted CI green and PR A merged (#23, `f9a1a01`, run 47682747487). Local pass (macOS, 2026-12-06): both solutions build in Release with 0
   warnings; `Bijecta.CliAuth.slnx` tests pass on `net11.0` and `net10.0` (806 each, 32 platform skips, 0
   failed); both format checks clean; all six libraries build with `-p:IsAotCompatible=true`, 0 warnings.
 
-PR B, Extensions:
+PR B, Extensions (merged as #24):
 
 - [x] Step-up challenge parsing: RFC 9470 and Entra claims challenges into `StepUpChallenge` and
   `StepUpRequiredException` (new `ExtensionsTests` project).
@@ -389,7 +391,7 @@ PR B, Extensions:
 - [x] Token-attaching HTTP handler: origin allow-list, one renewal after a plain 401, step-up challenges as
   `StepUpRequiredException` (`CliAuthHandler`; ADR 0001 section added).
 - [x] ADR 0001 "Integration layer" section and [usage guide](usage/http-and-di.md).
-- [ ] Hosted CI green and PR B merged. Local pass (macOS, 2026-12-06): locked restore of both solutions; Release
+- [x] Hosted CI green and PR B merged (#24, `e61bb9d`, runs 47688235644 and 47689445847). Local pass (macOS, 2026-12-06): locked restore of both solutions; Release
   builds with 0 warnings; `Bijecta.CliAuth.slnx` tests pass on `net11.0` and `net10.0` (889 each, 32 platform
   skips, 0 failed); both format checks clean; all six libraries build with `-p:IsAotCompatible=true`, 0 warnings.
 
@@ -403,6 +405,10 @@ PR C, example:
   `AuthenticationRequirementNotMet`; the realm's clients now carry the `acr` client scope), Entra `xms_cc`
   claims request, and Auth0 `audience` (the access token's `aud`; skips until `CLIAUTH_AUTH0_AUDIENCE` is set).
   Not run on a hosted runner yet (no Docker locally).
+- [x] Final-review fixes: a 401 after any redirect is returned unchanged (no renewal; the redirect sent no
+  token), a step-up challenge on the resend throws, a bare `insufficient_user_authentication` gives an empty
+  `StepUpChallenge`, and `StepUpRequiredException.ToString()` keeps the stack trace. Docs corrected to say
+  `SocketsHttpHandler` drops `Authorization` on every redirect.
 - [ ] Hosted evidence for PR C: required checks green and a providers workflow run; then the compatibility
   table's "MFA request" cells change.
 

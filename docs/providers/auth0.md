@@ -116,7 +116,9 @@ new OidcProfile("<application>", "<profile>", new Uri("https://<tenant>.<region>
     additionalAuthorizationParameters: [new("audience", "<api identifier>")]);
 ```
 
-Grant the application access to the API and list any API scopes in `scopes`. The parameter is not part of the
+Grant the application access to the API and list any API scopes in `scopes`. Enable **Allow Offline Access** on the
+API (its **Settings** tab): without it Auth0 issues no refresh token when an `audience` is set, so silent refresh
+ends in `ReauthenticationRequired` once the access token expires. The parameter is not part of the
 session key; after you change it, log in again to get a token for the new audience. The library does not decode
 the access token. The provider test `AudienceParameterYieldsAnAccessTokenForTheApi` decodes the token's payload
 without validating it (it is the API's token) and asserts that `aud` contains the identifier. It needs

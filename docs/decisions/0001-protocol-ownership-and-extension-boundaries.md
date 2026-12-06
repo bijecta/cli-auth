@@ -113,10 +113,14 @@ fallback is excluded by design).
   safely). A second 401 is returned to the caller. Other 401 challenges and other statuses pass through.
 - **Environment tokens are never renewed.** The 401 is returned; the host owns that credential.
 - **Redirects.** The handler does not follow redirects itself. When the inner `SocketsHttpHandler`
-  follows one to another origin, it drops `Authorization`; a test pins that behaviour.
-  The handler trusts a 401 only when it came from an allowed origin (the response's final request URI), so a
-  redirect target can neither trigger renewal nor inject a step-up challenge, and a resend targets the
-  original URI. The handler removes the `Authorization` header it added from the caller's request, so the
+  follows one, to any origin, it drops `Authorization` on that hop; tests pin that behaviour.
+  The handler trusts a 401 only when it answers the original URL (the response's final request URI equals it),
+  so a redirect target can neither trigger renewal nor inject a step-up challenge, and a 401 after a
+  same-origin redirect (sent without a token) is returned unchanged instead of burning a refresh. A resend
+  targets the original URI. Hosts point API URLs at the final location. The handler removes the `Authorization` header it added from the caller's request, so the
   same request object can be resent.
 - **Step-up is typed.** An RFC 9470 or Entra claims challenge becomes `StepUpRequiredException` carrying
-  the requirements, which the host passes to a new login. The library never starts that login.
+  the requirements, which the host passes to a new login. The library never starts that login. The same
+  applies to a step-up challenge on the resend after a renewal, and a bare `insufficient_user_authentication`
+  yields an empty challenge (a forced re-login). `StepUpRequiredException` derives from `Exception`, not
+  `CliAuthException`, which is sealed so its messages stay safe; a step-up is an API's request, not a library failure.
