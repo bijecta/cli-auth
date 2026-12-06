@@ -46,11 +46,10 @@ HTTP and DI layer, then the first preview.
   status kind. The task-by-task plan is internal, in the parent workspace, outside Git. It
   lands in three PRs: accounts and custom transport; the advisory browser check; the
   environment token and `token --print`.
-- **Next action:** on branch `milestone-4/accounts-and-transport`, the account model, the
-  optional `HttpMessageHandler` transport in Core (ADR 0001, "Custom transport"), the
-  sample's `--proxy` option with its AOT smoke check, and the usage docs are done (local
-  verification only). Next: push the branch and open PR A (accounts and custom transport),
-  wait for the seven hosted checks, then milestone 4's advisory browser check (ADR 0002).
+- **Next action:** milestone 4's advisory browser check is done locally on branch
+  `milestone-4/browser-check` (stacked on PR #20). Next: Task 5, the `AccessToken` source and
+  optional expiry, on a new branch `milestone-4/environment-token`; push and open PR B for the
+  browser check when the maintainer asks, then wait for the seven hosted checks.
 
 ## Rules for every milestone
 
@@ -266,8 +265,16 @@ the merge commit.
 Make login behave the way people expect from `gh auth` and `az login`, for laptops, SSH
 sessions, and scripts.
 
-- Device flow when no browser can open (SSH, containers), as a mode the host
+- [x] Device flow when no browser can open (SSH, containers), as a mode the host
   chooses explicitly. Core keeps its rule of no implicit fallback between flows.
+  `SystemBrowserEnvironment.IsLikelyAvailable()` is an advisory check (SSH variables, no
+  display, Linux container markers; [ADR 0002](decisions/0002-lazy-initialization-and-flow-capabilities.md),
+  "Advisory browser check"). The sample's `--flow` has no default: without it the check
+  chooses and prints the reason, and an explicit flow wins. The AOT smoke checks both
+  paths with `SSH_CONNECTION` set; discovery against `login.example.test` fails (exit 6)
+  before any browser launch, so CI never opens one. Verified locally (UnitTests and
+  ProtocolTests on `net10.0` and `net11.0`; osx-arm64 AOT smoke red before the sample
+  change); hosted CI pending.
 - An environment-variable token override for CI and scripts. The host chooses the
   variable name, and the library never stores that token.
 - A token-printing API for scripts (`gh auth token` style).

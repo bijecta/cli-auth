@@ -53,6 +53,16 @@ sensitive authorization URI and must not log it. The built-in launcher uses nati
 Windows shell execution or argument-array `/usr/bin/open`/`xdg-open`, with opener
 output suppressed. Native desktop behavior still needs manual verification.
 
+### Choosing a flow when no browser may be usable
+
+```csharp
+var flow = SystemBrowserEnvironment.IsLikelyAvailable().IsLikelyAvailable ? LoginFlow.Browser : LoginFlow.Device;
+```
+
+The check is a heuristic, not a guarantee: it looks at SSH variables, `DISPLAY` and `WAYLAND_DISPLAY`, and (on Linux)
+container markers, and it can be wrong in both directions. Core never picks a flow for you; offer the user an explicit
+override, as the sample's `--flow` does. See [ADR 0002](../decisions/0002-lazy-initialization-and-flow-capabilities.md).
+
 ## What each part does
 
 1. **SessionCoordinator** protects stored state. It captures the session epoch under

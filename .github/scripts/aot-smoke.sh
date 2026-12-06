@@ -43,6 +43,21 @@ smoke() {
 
 smoke plaintext json "$scratch/aot-store-plain"
 
+# Automatic flow choice (plaintext directory; nothing is written). Discovery against the unresolvable issuer fails
+# (exit 6) before any browser could open, so this never launches one. Without --flow, an SSH session picks device login
+# and says why; an explicit --flow browser is honoured silently.
+echo "== flow choice"
+choice_args=(--issuer https://login.example.test/realms/demo --client-id sample-cli --storage plaintext --storage-dir "$scratch/aot-store-plain")
+set +e
+SSH_CONNECTION="1 2 3 4" "$exe" login --profile work "${choice_args[@]}" 2> "$scratch/auto.err"; autocode=$?
+SSH_CONNECTION="1 2 3 4" "$exe" login --flow browser --profile work "${choice_args[@]}" 2> "$scratch/explicit.err"; explicitcode=$?
+set -e
+cat "$scratch/auto.err" "$scratch/explicit.err"
+if [ "$autocode" -ne 6 ]; then echo "automatic login exited $autocode, expected 6" >&2; exit 1; fi
+grep -qF 'using device login (RemoteSession)' "$scratch/auto.err"
+if [ "$explicitcode" -ne 6 ]; then echo "explicit browser login exited $explicitcode, expected 6" >&2; exit 1; fi
+if grep -qF 'using device login' "$scratch/explicit.err"; then echo "--flow browser was overridden." >&2; exit 1; fi
+
 # The protected store must be usable here (a keyring is set up by the workflow) and must not have been written to.
 echo "== probe"
 probe=$("$exe" probe)
