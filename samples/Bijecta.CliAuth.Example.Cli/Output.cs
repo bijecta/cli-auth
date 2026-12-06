@@ -16,6 +16,9 @@ internal sealed record ExampleOutput(
     RevocationOutcome? RevocationOutcome = null,
     AccessTokenSource? Source = null,
     int? HttpStatus = null,
+    string? Acr = null,
+    IReadOnlyList<string>? Amr = null,
+    DateTimeOffset? AuthenticatedAtUtc = null,
     AuthErrorCode? Error = null,
     string? Message = null,
     Guid? CorrelationId = null)

@@ -80,7 +80,9 @@ status.SetAction((parse, ct) => Run.Execute(async () =>
     using var services = Services(parse);
     var result = await Auth(services).GetStatusAsync(Setup.ProfileName, ct);
     ExampleOutput.Print(new(Action: "status", Profile: Setup.ProfileName, Kind: result.Kind,
-        ExpiresAtUtc: result.ExpiresAtUtc, Subject: result.Subject));
+        ExpiresAtUtc: result.ExpiresAtUtc, Subject: result.Subject, Acr: result.AuthenticationContext,
+        Amr: result.AuthenticationMethods.Count == 0 ? null : result.AuthenticationMethods,
+        AuthenticatedAtUtc: result.AuthenticatedAtUtc));
     return 0;
 }, ct));
 
@@ -92,7 +94,10 @@ list.SetAction((parse, ct) => Run.Execute(async () =>
     {
         ExampleOutput.Print(entry.Error is { } error
             ? new(Profile: entry.ProfileName, Error: error)
-            : new(Profile: entry.ProfileName, Kind: entry.Status!.Kind, ExpiresAtUtc: entry.Status.ExpiresAtUtc));
+            : new(Profile: entry.ProfileName, Kind: entry.Status!.Kind, ExpiresAtUtc: entry.Status.ExpiresAtUtc,
+                Acr: entry.Status.AuthenticationContext,
+                Amr: entry.Status.AuthenticationMethods.Count == 0 ? null : entry.Status.AuthenticationMethods,
+                AuthenticatedAtUtc: entry.Status.AuthenticatedAtUtc));
     }
     return 0;
 }, ct));

@@ -87,9 +87,8 @@ grep -qF 'Run: bijecta-example login --acr urn:example:mfa' "$work/e"
 run 0 "$work/o" "$work/e" login --acr urn:example:mfa
 run 0 "$work/o" "$work/e" call /admin
 grep -qF '"admin":true' "$work/o"
-# status has no acr field, so /admin above proves the MFA session; status must still show a stored session.
 run 0 "$work/o" "$work/e" status
-if grep -qF '"kind":"None"' "$work/o"; then echo "status shows no session after the MFA login." >&2; exit 1; fi
+grep -qF '"acr":"urn:example:mfa"' "$work/o"
 
 echo "== environment token (captured while signed in, replayed after logout)"
 run 0 "$work/tok" "$work/e" token --print

@@ -18,7 +18,7 @@ out/bijecta-example call /admin                 # {"admin":true}
 out/bijecta-example logout
 ```
 
-Other commands: `status`, `list`, and `token [--print]` (`--print` writes only the token to stdout).
+Other commands: `status`, `list` (both show `acr`, `amr`, and `authenticatedAtUtc` when the session records them), and `token [--print]` (`--print` writes only the token to stdout).
 `--issuer`, `--api`, and `--storage-dir` default to the example API on `127.0.0.1:5099` and `~/.bijecta-example`.
 
 Exit codes: 0 success; 1 other failure or a non-2xx API answer; 2 configuration or request; 3 login needed;
