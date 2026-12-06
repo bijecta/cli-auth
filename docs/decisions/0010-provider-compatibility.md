@@ -144,11 +144,10 @@ No Core change:
 ### `audience` (decided 2026-12-06, milestone 5)
 
 Without Auth0's `audience` authorization parameter, the access token Core obtains is only for Auth0's `/userinfo`,
-and a CLI that calls its own API needs a token for that API. The question was open here; it is closed by the
-provider-neutral option in section 6: `OidcProfile.AdditionalAuthorizationParameters` with
-`("audience", "<api identifier>")`. Provider hosted verification (the access token is a JWT whose `aud` contains
-the identifier) is added to the provider workflow with the example CLI, and the [guide](../providers/auth0.md)
-documents the setting.
+and a CLI that calls its own API needs a token for that API. Core sends it through the provider-neutral option in
+section 6: `OidcProfile.AdditionalAuthorizationParameters` with `("audience", "<api identifier>")`. The
+[guide](../providers/auth0.md) documents the setting. Hosted verification (the access token is a JWT whose `aud`
+contains the identifier) will be added to the provider workflow with the example CLI.
 
 ## 4. Microsoft Entra ID (phase 4)
 
@@ -210,7 +209,7 @@ the provider list:
 - **GitHub is out of scope.** It is plain OAuth 2.0 without OIDC discovery or ID tokens, which Core requires.
   No guide is written.
 - **MFA requests move** to the integration-layer milestone (roadmap milestone 5), next to step-up challenges, which
-  they answer. Their decisions are still recorded here when that work starts.
+  they answer. Their decisions are recorded in section 6.
 - **Okta stays in scope**, paused until an account is available, and no longer blocks later milestones.
 
 ## 6. MFA requests and additional authorization parameters (2026-12-06)

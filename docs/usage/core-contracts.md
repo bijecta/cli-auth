@@ -65,8 +65,9 @@ browser-only account hints and reauthentication options. There is no automatic f
 fallback, and no free-form parameter dictionary: the only extra request values are the
 typed, validated `acrValues`, `maxAge`, and `claimsRequest`, and the host-chosen
 `additionalAuthorizationParameters` list with reserved names rejected
-([composition](authenticator-composition.md), "MFA requests and authorization parameters"). The presentation data includes
-the user code, verification URI, optional complete URI, and expiry, never a device code.
+([composition](authenticator-composition.md), "MFA requests and authorization parameters").
+The presentation data includes the user code, verification URI, optional complete URI, and
+expiry, never a device code.
 
 ## Isolation and sensitive values
 
