@@ -166,6 +166,29 @@ No lease- or epoch-checked overloads are added to `ITokenStore`. `CliAuthenticat
 is the supported path and holds leases itself; code that calls a store directly
 coordinates on its own. This can be revisited if a real consumer needs it.
 
+### Environment-variable override (2026-12-06)
+
+- Opt-in per profile: `OidcProfile.AccessTokenEnvironmentVariable` names a variable the
+  host chooses; `null` (the default) turns the feature off. It is not part of the session
+  key, because it changes nothing that is stored.
+- When the variable holds a non-blank value, token acquisition returns it before any lock,
+  store read, discovery, or network call. It never refreshes, and the value is never
+  stored, logged, or put in an error or `ToString`.
+- The value is trimmed (`$(cat file)` leaves a newline). An empty or whitespace-only value
+  is ignored and the normal path runs. A value that still has whitespace or control
+  characters is `InvalidRequest`.
+- The token is an `AccessToken` with `Source` = `Environment`, a `null` expiry, no
+  `ObtainedAtUtc`, and no granted scopes. `ExpiresAtUtc` is now nullable and `Source` is
+  new: a pre-1.0 breaking change. `null` means unknown, never valid forever.
+- Status and listing report `SessionStatusKind.EnvironmentOverride` (appended to the enum)
+  with no expiry, subject, or issuer. The stored session is not read for that profile, so
+  a storage or keyring error cannot hide the override and status never says "signed out"
+  while acquisition succeeds. A malformed value is the profile's `Error` entry in a listing.
+- Login and logout are unaffected; hosts warn that the variable keeps overriding.
+- Rejected: reading the stored session as well and reporting both (option B). It makes
+  status depend on storage that acquisition does not touch, and a broken keyring could hide
+  a working override.
+
 ## Not decided here
 
 - Reacting to an HTTP 401 with a refresh, and never letting a delayed 401 from an

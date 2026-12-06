@@ -49,8 +49,9 @@ HTTP and DI layer, then the first preview.
 - **Next action:** milestone 4's advisory browser check is done locally on branch
   `milestone-4/browser-check` (stacked on PR #20). On `milestone-4/environment-token`
   (stacked on the browser check), the `AccessToken` source and optional expiry and the
-  environment-variable override for token acquisition are done locally. Next: Task 7,
-  status and listing report the override, on the same branch; push and open PR B for the
+  environment-variable override for token acquisition, status, and listing are done locally.
+  Next: Task 8, the sample's environment token, `token --print`, and warnings, on the same
+  branch; push and open PR B for the
   browser check when the maintainer asks, then wait for the seven hosted checks.
 
 ## Rules for every milestone
@@ -293,7 +294,13 @@ sessions, and scripts.
   inner whitespace or control characters is `InvalidRequest` without echoing it, and login
   and logout are unaffected. Verified locally (UnitTests 214 on `net10.0` and `net11.0`;
   both solutions build with 0 warnings; format clean); hosted CI pending. The status kind
-  remains.
+  is done below.
+  Status and listing: `SessionStatusKind.EnvironmentOverride` (expiry, subject, and issuer
+  null) is returned before any lock or store read, so a storage error cannot mask the
+  override; a malformed value is that profile's `Error` entry in `list`. Recorded in
+  [ADR 0009](decisions/0009-silent-refresh.md), "Environment-variable override". Verified
+  locally (UnitTests on `net10.0` and `net11.0`; both solutions build with 0 warnings;
+  format clean); hosted CI pending.
 - A token-printing API for scripts (`gh auth token` style).
 - [x] Custom `HttpClient` and proxy configuration for login and refresh (corporate proxies).
   Core part done: `CliAuthenticator` takes an optional `HttpMessageHandler` as its innermost

@@ -145,6 +145,11 @@ internal sealed class SessionCoordinator
 
     private async Task<SessionStatus> StatusAsync(Registration registration, CancellationToken ct)
     {
+        // Status must agree with token acquisition: an override means acquisition succeeds, so nothing local is read.
+        if (TryEnvironmentToken(registration.Profile) is not null)
+        {
+            return new SessionStatus(SessionStatusKind.EnvironmentOverride);
+        }
         await using var lease = await AcquireAsync(registration.Key, ct).ConfigureAwait(false);
         var current = await ReadAsync(registration, ct).ConfigureAwait(false);
         return SessionStatusEvaluator.Evaluate(current, _time, registration.Profile.ExpiryMargin);

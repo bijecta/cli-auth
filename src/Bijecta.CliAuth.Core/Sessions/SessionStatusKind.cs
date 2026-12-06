@@ -12,5 +12,7 @@ public enum SessionStatusKind
     /// <summary>Explicit login is needed.</summary>
     ReauthenticationRequired,
     /// <summary>Refresh outcome is uncertain; credentials must not be reused.</summary>
-    Uncertain
+    Uncertain,
+    /// <summary>An access token comes from the profile's environment variable; local credentials are not read.</summary>
+    EnvironmentOverride
 }
