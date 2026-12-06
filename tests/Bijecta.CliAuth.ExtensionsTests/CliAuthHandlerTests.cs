@@ -446,6 +446,13 @@ public sealed class CliAuthHandlerTests
                         _authorizations.Add(authorization);
                     }
 
+                    // Read the body so closing the socket never resets a connection with unread data.
+                    var lengthText = lines.FirstOrDefault(l => l.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))?[15..].Trim();
+                    if (int.TryParse(lengthText, out var length) && length > 0)
+                    {
+                        await stream.ReadExactlyAsync(new byte[length]);
+                    }
+
                     await stream.WriteAsync(Encoding.ASCII.GetBytes(_respond(lines[0]) + "Connection: close\r\n\r\n"));
                 }
                 catch (Exception e) when (e is IOException or SocketException or ObjectDisposedException)
