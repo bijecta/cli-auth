@@ -4,8 +4,9 @@ namespace Bijecta.CliAuth.UnitTests;
 
 internal static class CoordinatorTestData
 {
-    internal static OidcProfile Profile(string name = "work", PersistenceMode persistence = PersistenceMode.MemoryOnly) =>
-        CoreTestData.Profile(name: name, scopes: ["api.read"], persistence: persistence);
+    internal static OidcProfile Profile(string name = "work", PersistenceMode persistence = PersistenceMode.MemoryOnly,
+        string? tokenVariable = null) =>
+        CoreTestData.Profile(name: name, scopes: ["api.read"], persistence: persistence, tokenVariable: tokenVariable);
 
     internal static ValidatedLogin Candidate(OidcProfile profile, string subject = "synthetic-subject",
         DateTimeOffset? expiry = null, string? refreshToken = "synthetic-refresh", IEnumerable<string>? scopes = null,

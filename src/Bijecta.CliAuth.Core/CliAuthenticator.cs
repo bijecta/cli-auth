@@ -30,10 +30,11 @@ public sealed class CliAuthenticator : ICliAuthenticator
 
     internal CliAuthenticator(IEnumerable<OidcProfile> profiles, ITokenStore tokenStore,
         IAuthenticationProtocol protocol, ISessionLockProvider? sessionLocks = null,
-        ISystemBrowser? browser = null, TimeProvider? timeProvider = null, TimeSpan? sessionLockTimeout = null)
+        ISystemBrowser? browser = null, TimeProvider? timeProvider = null, TimeSpan? sessionLockTimeout = null,
+        Func<string, string?>? environment = null)
     {
         _coordinator = new SessionCoordinator(profiles, tokenStore, protocol, sessionLocks,
-            browser, timeProvider, sessionLockTimeout);
+            browser, timeProvider, sessionLockTimeout, environment);
     }
 
     /// <inheritdoc />

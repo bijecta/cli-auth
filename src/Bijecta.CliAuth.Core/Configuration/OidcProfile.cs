@@ -7,7 +7,8 @@ public sealed class OidcProfile
     public OidcProfile(string applicationId, string profileName, Uri issuer, string clientId,
         IEnumerable<string>? scopes = null, PersistenceMode persistence = PersistenceMode.Protected,
         BrowserCallbackOptions? callback = null, bool allowLoopbackHttp = false, TimeSpan? expiryMargin = null,
-        IEnumerable<Uri>? allowedEndpointOrigins = null, TimeSpan? refreshAhead = null)
+        IEnumerable<Uri>? allowedEndpointOrigins = null, TimeSpan? refreshAhead = null,
+        string? accessTokenEnvironmentVariable = null)
     {
         ApplicationId = ContractValidation.Identifier(applicationId);
         ProfileName = ContractValidation.Identifier(profileName);
@@ -46,6 +47,7 @@ public sealed class OidcProfile
             origins[canonical] = new Uri(canonical);
         }
         AllowedEndpointOrigins = Array.AsReadOnly(origins.Values.ToArray());
+        AccessTokenEnvironmentVariable = ContractValidation.EnvironmentVariableName(accessTokenEnvironmentVariable);
     }
 
     /// <summary>The application's non-secret storage namespace.</summary>
@@ -74,4 +76,12 @@ public sealed class OidcProfile
     /// to the last half of a token's lifetime; a value equal to <see cref="ExpiryMargin"/> disables early refresh.
     /// </summary>
     public TimeSpan RefreshAhead { get; }
+    /// <summary>
+    /// An optional host-named environment variable (non-empty, without <c>=</c> or NUL; <see langword="null"/> disables
+    /// the override). When it holds a non-blank value, token acquisition returns that value, with surrounding
+    /// whitespace trimmed, as an <see cref="AccessTokenSource.Environment"/> token without reading storage, taking
+    /// locks, or using the network; the stored session is left untouched. A blank value is ignored. Login and logout
+    /// are unaffected. The name is not part of the session key.
+    /// </summary>
+    public string? AccessTokenEnvironmentVariable { get; }
 }
