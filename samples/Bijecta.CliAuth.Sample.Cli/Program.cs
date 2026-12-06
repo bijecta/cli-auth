@@ -1,4 +1,6 @@
 using System.CommandLine;
+using System.Net;
+using System.Net.Http;
 using Bijecta.CliAuth.Core;
 using Bijecta.CliAuth.Sample.Cli;
 using Bijecta.CliAuth.Storage.File;
@@ -25,6 +27,7 @@ var storage = new Option<string>("--storage")
 };
 // Any other value is a parse error before a command runs.
 storage.AcceptOnlyFromAmong("protected", "plaintext");
+var proxy = new Option<string>("--proxy") { Description = "Absolute http or https proxy URL for discovery, login, and refresh requests. Omit to connect directly." };
 var profiles = new Option<string[]>("--profile")
 {
     DefaultValueFactory = _ => ["default"],
@@ -40,6 +43,19 @@ OidcProfile Profile(ParseResult parse, string name, PersistenceMode persistence)
     }
     return new OidcProfile("bijecta-sample", name, issuerUri, parse.GetValue(clientId)!, parse.GetValue(scopes),
         persistence, new BrowserCallbackOptions(parse.GetValue(port)), parse.GetValue(allowHttp));
+}
+
+// A proxy goes in as a host-owned innermost transport; Core keeps its own deadlines, size bounds, origin checks, and
+// no-redirect policy. The sample disposes the handler when the process ends.
+SocketsHttpHandler? ProxyHandler(ParseResult parse)
+{
+    var value = parse.GetValue(proxy);
+    if (value is null) { return null; }
+    if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+    {
+        throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
+    }
+    return new SocketsHttpHandler { Proxy = new WebProxy(uri), UseProxy = true, AllowAutoRedirect = false, UseCookies = false };
 }
 
 LoginOptions Options(ParseResult parse) => parse.GetValue(flow) switch
@@ -59,7 +75,7 @@ LoginOptions Options(ParseResult parse) => parse.GetValue(flow) switch
 // Explicit selection on both sides: the profiles require the persistence mode and the store declares it. The sample
 // itself picks the protected store for the host OS; the library never selects a backend, and nothing falls back to
 // plaintext.
-(CliAuthenticator Auth, string Profile) Persistent(ParseResult parse, bool single = true)
+(CliAuthenticator Auth, string Profile, SocketsHttpHandler? Handler) Persistent(ParseResult parse, bool single = true)
 {
     var names = parse.GetValue(profiles)!;
     if (single && names.Length != 1) { throw new CliAuthException(AuthErrorCode.InvalidConfiguration); }
@@ -71,7 +87,16 @@ LoginOptions Options(ParseResult parse) => parse.GetValue(flow) switch
         _ => throw new CliAuthException(AuthErrorCode.InvalidConfiguration) // Unreachable: the parser rejects others.
     };
     var configured = names.Select(name => Profile(parse, name, persistence)).ToArray();
-    return (new CliAuthenticator(configured, store), names[0]);
+    var handler = ProxyHandler(parse);
+    try
+    {
+        return (new CliAuthenticator(configured, store, httpMessageHandler: handler), names[0], handler);
+    }
+    catch
+    {
+        handler?.Dispose();
+        throw;
+    }
 }
 
 bool Plaintext(ParseResult parse) => parse.GetValue(storage) == "plaintext";
@@ -83,10 +108,12 @@ void Add(Command command, params Option[] options)
 }
 
 var demo = new Command("demo", "Browser or device login, cached token acquisition, status, and local logout in one process.");
-Add(demo, flow, issuer, clientId, scopes, port, allowHttp);
+Add(demo, flow, issuer, clientId, scopes, port, allowHttp, proxy);
 demo.SetAction((parse, cancellationToken) => Run(async () =>
 {
-    var auth = new CliAuthenticator([Profile(parse, "demo", PersistenceMode.MemoryOnly)], new MemoryTokenStore());
+    using var handler = ProxyHandler(parse);
+    var auth = new CliAuthenticator([Profile(parse, "demo", PersistenceMode.MemoryOnly)], new MemoryTokenStore(),
+        httpMessageHandler: handler);
     var options = Options(parse);
     Console.WriteLine("This session exists only for this process.");
     if (options.Flow == LoginFlow.Browser) { Console.WriteLine("Opening your browser."); }
@@ -104,10 +131,11 @@ demo.SetAction((parse, cancellationToken) => Run(async () =>
 }, cancellationToken));
 
 var login = new Command("login", "Log in and persist the session for later commands, in protected storage unless --storage plaintext is given.");
-Add(login, flow, storage, storageDir, profiles, issuer, clientId, scopes, port, allowHttp);
+Add(login, flow, storage, storageDir, profiles, issuer, clientId, scopes, port, allowHttp, proxy);
 login.SetAction((parse, cancellationToken) => Run(async () =>
 {
-    var (auth, profile) = Persistent(parse);
+    var (auth, profile, handler) = Persistent(parse);
+    using var _ = handler;
     var options = Options(parse);
     if (Plaintext(parse)) { Console.WriteLine("Warning: tokens will be stored unencrypted in the storage directory."); }
     if (options.Flow == LoginFlow.Browser) { Console.WriteLine("Opening your browser."); }
@@ -118,30 +146,33 @@ login.SetAction((parse, cancellationToken) => Run(async () =>
 }, cancellationToken));
 
 var status = new Command("status", "Show one profile's stored session without network access.");
-Add(status, storage, storageDir, profiles, issuer, clientId, scopes, port, allowHttp);
+Add(status, storage, storageDir, profiles, issuer, clientId, scopes, port, allowHttp, proxy);
 status.SetAction((parse, cancellationToken) => Run(async () =>
 {
-    var (auth, profile) = Persistent(parse);
+    var (auth, profile, handler) = Persistent(parse);
+    using var _ = handler;
     var result = await auth.GetStatusAsync(profile, cancellationToken);
     SampleOutput.Print(new(Action: "status", Profile: profile, Status: StatusOutput.From(result)));
     return 0;
 }, cancellationToken));
 
 var token = new Command("token", "Acquire an access token, refreshing it silently when near expiry; prints its expiry and scopes, never the token.");
-Add(token, storage, storageDir, profiles, issuer, clientId, scopes, port, allowHttp);
+Add(token, storage, storageDir, profiles, issuer, clientId, scopes, port, allowHttp, proxy);
 token.SetAction((parse, cancellationToken) => Run(async () =>
 {
-    var (auth, profile) = Persistent(parse);
+    var (auth, profile, handler) = Persistent(parse);
+    using var _ = handler;
     var result = await auth.GetAccessTokenAsync(profile, cancellationToken);
     SampleOutput.Print(new(Action: "token", Profile: profile, ExpiresAtUtc: result.ExpiresAtUtc, GrantedScopes: result.GrantedScopes));
     return 0;
 }, cancellationToken));
 
 var list = new Command("list", "List every given profile and whether it has a stored session.");
-Add(list, storage, storageDir, profiles, issuer, clientId, scopes, port, allowHttp);
+Add(list, storage, storageDir, profiles, issuer, clientId, scopes, port, allowHttp, proxy);
 list.SetAction((parse, cancellationToken) => Run(async () =>
 {
-    var (auth, _) = Persistent(parse, single: false);
+    var (auth, _, handler) = Persistent(parse, single: false);
+    using var _handler = handler;
     foreach (var entry in await auth.ListSessionsAsync(cancellationToken))
     {
         SampleOutput.Print(entry.Error is { } error
@@ -152,10 +183,11 @@ list.SetAction((parse, cancellationToken) => Run(async () =>
 }, cancellationToken));
 
 var logout = new Command("logout", "Remove one profile's stored session, including a corrupt or newer-version one.");
-Add(logout, storage, storageDir, profiles, issuer, clientId, scopes, port, allowHttp);
+Add(logout, storage, storageDir, profiles, issuer, clientId, scopes, port, allowHttp, proxy);
 logout.SetAction((parse, cancellationToken) => Run(async () =>
 {
-    var (auth, profile) = Persistent(parse);
+    var (auth, profile, handler) = Persistent(parse);
+    using var _ = handler;
     var result = await auth.LogoutAsync(profile, new LogoutOptions(), cancellationToken);
     SampleOutput.Print(new(Action: "logout", Profile: profile, LocalSessionRemoved: result.LocalSessionRemoved,
         RevocationOutcome: result.RevocationOutcome));

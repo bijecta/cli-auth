@@ -20,6 +20,12 @@ smoke() {
   echo "== $storage storage"
   expect '"profile":"personal","status":{"kind":"None"}' list --profile work --profile personal
   expect '"kind":"None"' status --profile work
+  # Status does no network I/O, so a dead proxy must not matter; an invalid proxy is a configuration error (exit 2).
+  expect '"kind":"None"' status --profile work --proxy http://127.0.0.1:9
+  set +e; "$exe" status --profile work --proxy not-a-url "${args[@]}" 2> "$scratch/proxy.err"; local proxycode=$?; set -e
+  cat "$scratch/proxy.err"
+  if [ "$proxycode" -ne 2 ]; then echo "status with an invalid proxy exited $proxycode, expected 2" >&2; exit 1; fi
+  grep -qF '"errorCode":"InvalidConfiguration"' "$scratch/proxy.err"
   # Token acquisition without a session must fail with ReauthenticationRequired (exit code 3).
   set +e; "$exe" token --profile work "${args[@]}" 2> "$scratch/token.err"; local code=$?; set -e
   cat "$scratch/token.err"
