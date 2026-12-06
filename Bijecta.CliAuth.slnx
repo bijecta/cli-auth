@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/samples/">
     <Project Path="samples/Bijecta.CliAuth.Example.Api/Bijecta.CliAuth.Example.Api.csproj" />
+    <Project Path="samples/Bijecta.CliAuth.Example.Cli/Bijecta.CliAuth.Example.Cli.csproj" />
     <Project Path="samples/Bijecta.CliAuth.Sample.Cli/Bijecta.CliAuth.Sample.Cli.csproj" />
   </Folder>
   <Folder Name="/src/">
