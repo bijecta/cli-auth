@@ -16,6 +16,20 @@ public sealed class CliAuthException : Exception
             ? providerErrorCode : null;
     }
 
+    // Library-fixed messages only; the public constructor never accepts text.
+    private CliAuthException(string message, AuthErrorCode errorCode) : base(message)
+    {
+        ErrorCode = errorCode;
+        CorrelationId = Guid.NewGuid();
+    }
+
+    internal const string AcrNotMetMessage = "The login's authentication context class did not satisfy the request.";
+    internal const string MaxAgeNotMetMessage = "The login was not recent enough for the requested maximum age.";
+
+    internal static CliAuthException AcrNotMet() => new(AcrNotMetMessage, AuthErrorCode.AuthenticationRequirementNotMet);
+
+    internal static CliAuthException MaxAgeNotMet() => new(MaxAgeNotMetMessage, AuthErrorCode.AuthenticationRequirementNotMet);
+
     /// <summary>The host-facing failure category.</summary>
     public AuthErrorCode ErrorCode { get; }
 
