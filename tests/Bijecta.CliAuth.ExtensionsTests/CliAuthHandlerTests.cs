@@ -194,6 +194,7 @@ public sealed class CliAuthHandlerTests
         Assert.Equal("token-a", renewal.Rejected.Value);
         Assert.True(inner.Responses[0].Disposed);
         Assert.Equal(1, auth.GetCalls);
+        Assert.Null(response.RequestMessage?.Headers.Authorization);
         Assert.All(inner.Seen, seen =>
         {
             Assert.Equal(new Uri("https://api.example.test/v1?x=1"), seen.Uri);
@@ -356,6 +357,23 @@ public sealed class CliAuthHandlerTests
         Assert.Empty(auth.Renewals);
         Assert.Equal([null], other.Authorizations);
         Assert.Single(allowed.Authorizations);
+    }
+
+    [Fact]
+    public async Task PostWithBodyRedirectedThenUnauthorizedIsNotResentAsGet()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var server = new TinyServer(line => line.StartsWith("POST /start", StringComparison.Ordinal)
+            ? "HTTP/1.1 303 See Other\r\nLocation: /landing\r\nContent-Length: 0\r\n"
+            : "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Bearer error=\"invalid_token\"\r\nContent-Length: 0\r\n");
+        var auth = new FakeAuthenticator();
+        using var client = RedirectingClient(auth, server.Port);
+
+        using var response = await client.PostAsync($"http://127.0.0.1:{server.Port}/start", new StringContent("{}"), ct);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Empty(auth.Renewals);
+        Assert.Equal(2, server.Authorizations.Count);
     }
 
     private static HttpClient RedirectingClient(FakeAuthenticator auth, int allowedPort) =>
