@@ -141,5 +141,24 @@ public sealed class ConfigurationTests
         Assert.Equal(TimeSpan.FromMinutes(5), CoreTestData.Profile(margin: TimeSpan.FromSeconds(300)).RefreshAhead);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("A=B")]
+    [InlineData("A\0B")]
+    public void AccessTokenEnvironmentVariableIsValidated(string name)
+    {
+        var error = Assert.Throws<CliAuthException>(() => CoreTestData.Profile(tokenVariable: name));
+        Assert.Equal(AuthErrorCode.InvalidConfiguration, error.ErrorCode);
+    }
+
+    [Fact]
+    public void AccessTokenEnvironmentVariableDoesNotChangeSessionKey()
+    {
+        var with = CoreTestData.Profile(tokenVariable: "SAMPLE_CLI_TOKEN");
+        Assert.Equal("SAMPLE_CLI_TOKEN", with.AccessTokenEnvironmentVariable);
+        Assert.Null(CoreTestData.Profile().AccessTokenEnvironmentVariable);
+        Assert.Equal(SessionKey.ForProfile(CoreTestData.Profile()), SessionKey.ForProfile(with));
+    }
+
     private static Task Present(DeviceAuthorizationPrompt prompt, CancellationToken ct) => Task.CompletedTask;
 }

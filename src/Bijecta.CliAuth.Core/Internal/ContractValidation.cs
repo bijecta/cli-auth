@@ -26,6 +26,17 @@ internal static class ContractValidation
         return value;
     }
 
+    // A host-chosen variable name; null disables the override. '=' and NUL cannot appear in any variable name.
+    internal static string? EnvironmentVariableName(string? name)
+    {
+        if (name is not null && (name.Length == 0 || name.IndexOfAny(['=', '\0']) >= 0))
+        {
+            throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
+        }
+
+        return name;
+    }
+
     internal static Uri Issuer(Uri? issuer, bool allowLoopbackHttp, AuthErrorCode code = AuthErrorCode.InvalidConfiguration)
     {
         if (issuer is null || !issuer.IsAbsoluteUri || issuer.UserInfo.Length != 0 ||

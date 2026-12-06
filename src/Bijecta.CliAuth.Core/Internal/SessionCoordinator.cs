@@ -12,10 +12,11 @@ internal sealed class SessionCoordinator
     private readonly ISystemBrowser _browser;
     private readonly TimeProvider _time;
     private readonly TimeSpan _lockTimeout;
+    private readonly Func<string, string?> _environment;
 
     internal SessionCoordinator(IEnumerable<OidcProfile> profiles, ITokenStore tokenStore,
         IAuthenticationProtocol protocol, ISessionLockProvider? sessionLocks, ISystemBrowser? browser,
-        TimeProvider? timeProvider, TimeSpan? sessionLockTimeout)
+        TimeProvider? timeProvider, TimeSpan? sessionLockTimeout, Func<string, string?>? environment = null)
     {
         if (profiles is null || tokenStore is null || protocol is null)
         {
@@ -67,6 +68,7 @@ internal sealed class SessionCoordinator
         _protocol = protocol;
         _browser = browser ?? new SystemBrowser();
         _time = timeProvider ?? TimeProvider.System;
+        _environment = environment ?? Environment.GetEnvironmentVariable;
     }
 
     internal async Task<LoginResult> LoginAsync(string profile, LoginOptions options, CancellationToken ct)
@@ -152,6 +154,11 @@ internal sealed class SessionCoordinator
     {
         ct.ThrowIfCancellationRequested();
         var registration = Resolve(profile);
+        // A host-named variable overrides acquisition without storage, locks, discovery, or network.
+        if (TryEnvironmentToken(registration.Profile) is { } environmentToken)
+        {
+            return environmentToken;
+        }
         await using var lease = await AcquireAsync(registration.Key, ct).ConfigureAwait(false);
         var current = await ReadAsync(registration, ct).ConfigureAwait(false);
         if (current?.State == SessionLifecycleState.RefreshInProgress)
@@ -294,6 +301,17 @@ internal sealed class SessionCoordinator
             catch (Exception) { outcome = RevocationOutcome.Failed; }
         }
         return new LogoutResult(localSessionRemoved: true, outcome);
+    }
+
+    internal AccessToken? TryEnvironmentToken(OidcProfile profile)
+    {
+        if (profile.AccessTokenEnvironmentVariable is not { } name)
+        {
+            return null;
+        }
+        var value = _environment(name);
+        // A set-but-blank variable is ignored; surrounding whitespace is often a trailing newline from $(cat file).
+        return string.IsNullOrWhiteSpace(value) ? null : AccessToken.FromEnvironment(value.Trim());
     }
 
     private Registration Resolve(string profile)

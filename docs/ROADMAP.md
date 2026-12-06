@@ -47,11 +47,11 @@ HTTP and DI layer, then the first preview.
   lands in three PRs: accounts and custom transport; the advisory browser check; the
   environment token and `token --print`.
 - **Next action:** milestone 4's advisory browser check is done locally on branch
-  `milestone-4/browser-check` (stacked on PR #20), and the `AccessToken` source and optional
-  expiry are done locally on `milestone-4/environment-token` (stacked on the browser check).
-  Next: Task 6, the environment-variable override for token acquisition, on the same branch;
-  push and open PR B for the browser check when the maintainer asks, then wait for the seven
-  hosted checks.
+  `milestone-4/browser-check` (stacked on PR #20). On `milestone-4/environment-token`
+  (stacked on the browser check), the `AccessToken` source and optional expiry and the
+  environment-variable override for token acquisition are done locally. Next: Task 7,
+  status and listing report the override, on the same branch; push and open PR B for the
+  browser check when the maintainer asks, then wait for the seven hosted checks.
 
 ## Rules for every milestone
 
@@ -285,7 +285,15 @@ sessions, and scripts.
   stored-token paths read a guarded internal expiry ([core contracts](usage/core-contracts.md)).
   Verified locally (`Bijecta.CliAuth.slnx` and `Bijecta.CliAuth.IntegrationTests.slnx` build
   with 0 warnings; the full `Bijecta.CliAuth.slnx` suite passes on `net10.0` and `net11.0`,
-  696 tests, 32 platform skips); hosted CI pending. The profile option and status kind remain.
+  696 tests, 32 platform skips); hosted CI pending. Token acquisition done:
+  `OidcProfile.AccessTokenEnvironmentVariable` (optional; non-empty, no `=` or NUL; not part
+  of the session key). When the variable holds a non-blank value, `GetAccessTokenAsync`
+  returns it trimmed as an environment token before any lock, store read, discovery, or
+  network call, and never refreshes or stores it; a blank value is ignored, a value with
+  inner whitespace or control characters is `InvalidRequest` without echoing it, and login
+  and logout are unaffected. Verified locally (UnitTests 214 on `net10.0` and `net11.0`;
+  both solutions build with 0 warnings; format clean); hosted CI pending. The status kind
+  remains.
 - A token-printing API for scripts (`gh auth token` style).
 - [x] Custom `HttpClient` and proxy configuration for login and refresh (corporate proxies).
   Core part done: `CliAuthenticator` takes an optional `HttpMessageHandler` as its innermost
