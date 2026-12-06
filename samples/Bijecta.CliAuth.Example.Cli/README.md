@@ -24,3 +24,5 @@ Other commands: `status`, `list`, and `token [--print]` (`--print` writes only t
 Exit codes: 0 success; 1 other failure or a non-2xx API answer; 2 configuration or request; 3 login needed;
 4 login denied or rejected, or the requirement not met; 5 step-up required; 6 network or protocol; 7 session busy;
 8 storage; 130 cancelled.
+
+Codes 5 (step-up) and 8 (storage) differ from `Bijecta.CliAuth.Sample.Cli`, where 5 is a storage error.
