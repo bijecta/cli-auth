@@ -31,14 +31,41 @@ smoke() {
   cat "$scratch/token.err"
   if [ "$code" -ne 3 ]; then echo "token exited $code, expected 3" >&2; exit 1; fi
   grep -qF '"errorCode":"ReauthenticationRequired"' "$scratch/token.err"
+  # token --print without a session: exit 3 and nothing on stdout.
+  set +e; out=$("$exe" token --print --profile work "${args[@]}" 2> "$scratch/print-none.err"); local printcode=$?; set -e
+  cat "$scratch/print-none.err"
+  if [ "$printcode" -ne 3 ]; then echo "token --print exited $printcode, expected 3" >&2; exit 1; fi
+  if [ -n "$out" ]; then echo "token --print wrote to stdout without a session." >&2; exit 1; fi
+  # The environment token: token --print writes the trimmed token and a newline to stdout only; the JSON goes to stderr.
+  out=$(BIJECTA_SAMPLE_TOKEN=$'synthetic-env-token\n' "$exe" token --print --profile work "${args[@]}" 2> "$scratch/print.err")
+  out=${out%$'\r'}
+  cat "$scratch/print.err"
+  if [ "$out" != "synthetic-env-token" ]; then echo "token --print wrote an unexpected stdout." >&2; exit 1; fi
+  grep -qF '"source":"Environment"' "$scratch/print.err"
+  # Without --print the token is never written.
+  out=$(BIJECTA_SAMPLE_TOKEN=synthetic-env-token "$exe" token --profile work "${args[@]}" 2> "$scratch/noprint.err")
+  echo "$out"
+  grep -qF '"source":"Environment"' <<< "$out"
+  if grep -qF 'synthetic-env-token' <<< "$out"; then echo "token printed the token without --print." >&2; exit 1; fi
+  if grep -qF 'synthetic-env-token' "$scratch/noprint.err"; then echo "token leaked the token to stderr." >&2; exit 1; fi
+  # The override is reported by list for every profile.
+  env_list() { local out; out=$(BIJECTA_SAMPLE_TOKEN=x "$exe" list --profile work --profile personal "${args[@]}"); echo "$out"
+    [ "$(grep -cF '"kind":"EnvironmentOverride"' <<< "$out")" -eq 2 ]; }
+  env_list
   # The first per-session lock file names a session key. The store-wide lock (all zeros) is not one.
   local key
   key=$(basename "$(ls "$dir"/*.lock | grep -v '/0\{64\}\.lock$' | head -n 1)" .lock)
   (umask 077; printf 'broken' > "$dir/$key.$extension")
   expect '"error":"StorageCorrupt"' list --profile work --profile personal
+  # The override wins over a corrupt record: no StorageCorrupt while the variable is set.
+  env_list
   expect '"localSessionRemoved":true' logout --profile work
   expect '"localSessionRemoved":true' logout --profile personal
   if compgen -G "$dir/*.$extension" > /dev/null; then echo "Session records remain after logout."; exit 1; fi
+  # Logout warns that the variable still overrides token and status, and still works.
+  BIJECTA_SAMPLE_TOKEN=x "$exe" logout --profile work "${args[@]}" 2> "$scratch/logout.err" > /dev/null
+  cat "$scratch/logout.err"
+  grep -qF 'BIJECTA_SAMPLE_TOKEN is set' "$scratch/logout.err"
 }
 
 smoke plaintext json "$scratch/aot-store-plain"
