@@ -107,6 +107,11 @@ jobs:
           done
       - name: Publish the sample with Native AOT
         run: dotnet publish samples/Bijecta.CliAuth.Sample.Cli/Bijecta.CliAuth.Sample.Cli.csproj --configuration Release --runtime ${{ matrix.rid }} --framework net11.0 -p:PublishAot=true --output artifacts/aot
+      - name: Publish the example CLI with Native AOT
+        run: dotnet publish samples/Bijecta.CliAuth.Example.Cli/Bijecta.CliAuth.Example.Cli.csproj --configuration Release --runtime ${{ matrix.rid }} --framework net11.0 -p:PublishAot=true --output artifacts/example-cli
+      # The example API targets net10.0 (setup-dotnet installs that runtime); the smoke starts the built DLL directly.
+      - name: Build the example API
+        run: dotnet build samples/Bijecta.CliAuth.Example.Api/Bijecta.CliAuth.Example.Api.csproj --configuration Release --output artifacts/example-api
       # The smoke runs against the host OS's protected store, so this job prepares the same keyring as the build job.
       # Windows needs no setup: DPAPI works for the runner user.
       - name: Create and unlock a macOS keychain
@@ -132,6 +137,16 @@ jobs:
       - name: Smoke-test the native binary (macOS and Windows)
         if: runner.os != 'Linux'
         run: bash .github/scripts/aot-smoke.sh artifacts/aot/bijecta-auth
+      # The example CLI against the example API (loopback test issuer): login, call, refresh, step-up, logout.
+      # It uses the host's protected store, so Linux needs the same unlocked keyring session.
+      - name: Smoke-test the example CLI (Linux)
+        if: runner.os == 'Linux'
+        run: >-
+          dbus-run-session -- bash -c 'echo -n ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null &&
+          bash .github/scripts/example-smoke.sh artifacts/example-cli/bijecta-example artifacts/example-api/Bijecta.CliAuth.Example.Api.dll'
+      - name: Smoke-test the example CLI (macOS and Windows)
+        if: runner.os != 'Linux'
+        run: bash .github/scripts/example-smoke.sh artifacts/example-cli/bijecta-example artifacts/example-api/Bijecta.CliAuth.Example.Api.dll
 
   browser-integration:
     name: Keycloak browser and device integration (Linux)
