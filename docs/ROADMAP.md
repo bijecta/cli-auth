@@ -48,10 +48,10 @@ HTTP and DI layer, then the first preview.
   (pre-1.0 breaking change), and an environment-variable override reported as its own status kind.
 - Milestone 5 (integration layer) is in progress, delivered as three PRs: A, Core (branch
   `milestone-5/core-requests`: request options, authentication context, renewal, and their docs and
-  ADRs; complete locally, not yet pushed), B, Extensions (DI registration and the HTTP handler), and C,
+  ADRs; complete locally, not yet pushed), B, Extensions (DI registration and the HTTP handler; branch
+  `milestone-5/extensions`, complete locally), and C,
   the example CLI and API with its CI. The task plan is internal, in the parent workspace, outside Git.
-- **Next action:** open PR A (Core) against `main` with milestone 5 and project board 2, and wait for its
-  seven hosted checks; then build Extensions (PR B).
+- **Next action:** open PR B (Extensions; PR A is open or merged first), then build the example (PR C).
 
 ## Rules for every milestone
 
@@ -383,10 +383,14 @@ PR B, Extensions:
 
 - [x] Step-up challenge parsing: RFC 9470 and Entra claims challenges into `StepUpChallenge` and
   `StepUpRequiredException` (new `ExtensionsTests` project).
-- [ ] `AddCliAuth` with source-generated configuration binding.
+- [x] `AddCliAuth` with source-generated configuration binding, `CliAuthBuilder`, `CliAuthProfileSettings`, and
+  `AddCliAuthHandler` for `IHttpClientFactory`; Microsoft.Extensions 10.0.15 packages.
 - [x] Token-attaching HTTP handler: origin allow-list, one renewal after a plain 401, step-up challenges as
   `StepUpRequiredException` (`CliAuthHandler`; ADR 0001 section added).
-- [ ] ADR 0001 update and usage docs.
+- [x] ADR 0001 "Integration layer" section and [usage guide](usage/http-and-di.md).
+- [ ] Hosted CI green and PR B merged. Local pass (macOS, 2026-12-06): locked restore of both solutions; Release
+  builds with 0 warnings; `Bijecta.CliAuth.slnx` tests pass on `net11.0` and `net10.0` (889 each, 32 platform
+  skips, 0 failed); both format checks clean; all six libraries build with `-p:IsAotCompatible=true`, 0 warnings.
 
 PR C, example:
 
