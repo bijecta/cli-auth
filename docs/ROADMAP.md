@@ -49,12 +49,14 @@ HTTP and DI layer, then the first preview.
 - Milestone 5 (integration layer): PR A, Core (#23, `f9a1a01`, hosted run 47682747487), and PR B, Extensions
   (#24, `e61bb9d`, hosted run 47688235644 on the pull request and 47689445847 on `main`), are merged. PR C
   (`milestone-5/example`: example API and CLI, example smoke in CI, the provider checks for `acr`, `audience`, and
-  claims requests, and the fixes from the final milestone review) is open as #25. The `providers` environment's
-  deployment-branch rules refused a dispatch on the branch (run 47710942308), so the Auth0 and Entra evidence comes
-  from the providers run on `main` after the merge. The task plan is internal, in the parent workspace, outside Git.
-- **Next action:** merge #25 after its required checks are green, confirm the providers run on `main`, then start
-  milestone 6. The Auth0 audience test stays skipped until the maintainer adds `CLIAUTH_AUTH0_AUDIENCE` to the
-  `providers` environment.
+  claims requests, and the fixes from the final milestone review) is merged too (#25, `0030fbd`, hosted run
+  47711586003). The providers workflow on `main` has failed since the milestone 4 merges: its net10.0 and net11.0
+  test runs started together and competed for the providers' fixed loopback callback port (`CallbackRejected`
+  before the browser opened). It now runs on net10.0 only; CI still covers both frameworks. The task plan is
+  internal, in the parent workspace, outside Git.
+- **Next action:** confirm a green providers run on `main` with the net10.0-only change, record its run id here and
+  the Auth0/Entra results in ADR 0010, then start milestone 6. The Auth0 audience test stays skipped until the
+  maintainer adds `CLIAUTH_AUTH0_AUDIENCE` to the `providers` environment.
 
 ## Rules for every milestone
 
