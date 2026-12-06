@@ -13,10 +13,17 @@ public sealed class CliAuthenticator : ICliAuthenticator
     /// <param name="browser">Optional host browser launcher; defaults to the system browser.</param>
     /// <param name="timeProvider">Clock for expiry decisions; defaults to the system clock.</param>
     /// <param name="sessionLockTimeout">Positive bounded wait; defaults to 30 seconds.</param>
+    /// <param name="httpMessageHandler">Optional innermost transport for discovery, login, refresh, and (once implemented) revocation,
+    /// for example a <see cref="SocketsHttpHandler"/> with a proxy, custom CA validation, or client certificates.
+    /// It must be thread-safe; the host owns and disposes it, and Core never disposes it. Core's per-request
+    /// deadlines, response-size bounds, endpoint-origin checks, and no-redirect policy still apply, and handler
+    /// exceptions map to <see cref="AuthErrorCode.NetworkFailure"/>. A handler that follows redirects itself or
+    /// relaxes TLS validation is the host's responsibility. Defaults to Core's own transport.</param>
     public CliAuthenticator(IEnumerable<OidcProfile> profiles, ITokenStore tokenStore,
         ISessionLockProvider? sessionLocks = null, ISystemBrowser? browser = null,
-        TimeProvider? timeProvider = null, TimeSpan? sessionLockTimeout = null)
-        : this(profiles, tokenStore, new AuthenticationProtocol(timeProvider), sessionLocks,
+        TimeProvider? timeProvider = null, TimeSpan? sessionLockTimeout = null,
+        HttpMessageHandler? httpMessageHandler = null)
+        : this(profiles, tokenStore, new AuthenticationProtocol(timeProvider, httpMessageHandler), sessionLocks,
             browser, timeProvider, sessionLockTimeout)
     {
     }
