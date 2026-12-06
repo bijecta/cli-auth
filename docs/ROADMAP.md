@@ -47,9 +47,11 @@ HTTP and DI layer, then the first preview.
   lands in three PRs: accounts and custom transport; the advisory browser check; the
   environment token and `token --print`.
 - **Next action:** milestone 4's advisory browser check is done locally on branch
-  `milestone-4/browser-check` (stacked on PR #20). Next: Task 5, the `AccessToken` source and
-  optional expiry, on a new branch `milestone-4/environment-token`; push and open PR B for the
-  browser check when the maintainer asks, then wait for the seven hosted checks.
+  `milestone-4/browser-check` (stacked on PR #20), and the `AccessToken` source and optional
+  expiry are done locally on `milestone-4/environment-token` (stacked on the browser check).
+  Next: Task 6, the environment-variable override for token acquisition, on the same branch;
+  push and open PR B for the browser check when the maintainer asks, then wait for the seven
+  hosted checks.
 
 ## Rules for every milestone
 
@@ -276,7 +278,14 @@ sessions, and scripts.
   ProtocolTests on `net10.0` and `net11.0`; osx-arm64 AOT smoke red before the sample
   change); hosted CI pending.
 - An environment-variable token override for CI and scripts. The host chooses the
-  variable name, and the library never stores that token.
+  variable name, and the library never stores that token. Groundwork done: `AccessToken`
+  gains `Source` (`Stored` or `Environment`) and `ExpiresAtUtc` becomes `DateTimeOffset?`
+  (`null` only for environment tokens, documented as unknown, never valid forever), a
+  deliberate pre-1.0 breaking change; `StoredSession` rejects environment tokens, and Core's
+  stored-token paths read a guarded internal expiry ([core contracts](usage/core-contracts.md)).
+  Verified locally (`Bijecta.CliAuth.slnx` and `Bijecta.CliAuth.IntegrationTests.slnx` build
+  with 0 warnings; the full `Bijecta.CliAuth.slnx` suite passes on `net10.0` and `net11.0`,
+  696 tests, 32 platform skips); hosted CI pending. The profile option and status kind remain.
 - A token-printing API for scripts (`gh auth token` style).
 - [x] Custom `HttpClient` and proxy configuration for login and refresh (corporate proxies).
   Core part done: `CliAuthenticator` takes an optional `HttpMessageHandler` as its innermost

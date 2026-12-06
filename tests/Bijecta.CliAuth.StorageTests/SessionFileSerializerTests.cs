@@ -37,7 +37,7 @@ public sealed class SessionFileSerializerTests
         Assert.Equal(session.Subject, result.Subject);
         Assert.Equal("synthetic-access", result.AccessToken!.Value);
         Assert.Equal(session.AccessToken!.ExpiresAtUtc, result.AccessToken.ExpiresAtUtc);
-        Assert.Equal(TimeSpan.Zero, result.AccessToken.ExpiresAtUtc.Offset);
+        Assert.Equal(TimeSpan.Zero, result.AccessToken.ExpiresAtUtc!.Value.Offset);
         Assert.Equal(["openid", "profile"], result.AccessToken.GrantedScopes);
         Assert.Equal("Bearer", result.AccessToken.TokenType);
         Assert.Equal(session.RefreshToken, result.RefreshToken);
