@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net11.0</TargetFrameworks>
+    <AssemblyName>bijecta-example</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.CommandLine" />
+    <ProjectReference Include="../../src/Bijecta.CliAuth.Core/Bijecta.CliAuth.Core.csproj" />
+    <ProjectReference Include="../../src/Bijecta.CliAuth.Extensions/Bijecta.CliAuth.Extensions.csproj" />
+    <!-- Protected storage for every OS; the program picks the one for the host. -->
+    <ProjectReference Include="../../src/Bijecta.CliAuth.Storage.MacOS/Bijecta.CliAuth.Storage.MacOS.csproj" />
+    <ProjectReference Include="../../src/Bijecta.CliAuth.Storage.Linux/Bijecta.CliAuth.Storage.Linux.csproj" />
+    <ProjectReference Include="../../src/Bijecta.CliAuth.Storage.Windows/Bijecta.CliAuth.Storage.Windows.csproj" />
+  </ItemGroup>
+</Project>

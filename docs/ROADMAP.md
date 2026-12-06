@@ -396,8 +396,8 @@ PR C, example:
 
 - [x] Example API (`samples/Bijecta.CliAuth.Example.Api`) with a loopback test issuer (device flow, `acr`, refresh),
   tested by `tests/Bijecta.CliAuth.ExampleTests`; example CLI and CI wiring still to do.
-- [ ] System.CommandLine example CLI and protected API with an in-repo issuer, AOT-published, run on all three
-  OSes in required CI.
+- [x] Example CLI (`samples/Bijecta.CliAuth.Example.Cli`): device login, `call` with step-up exit 5, AOT-published;
+  CI smoke on all three OSes still to do.
 - [ ] Provider workflow checks `audience` (Auth0), claims requests (Entra), and `acr` (Keycloak); the
   compatibility table's "MFA request" cells change after those hosted runs.
 
