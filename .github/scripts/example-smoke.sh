@@ -44,7 +44,8 @@ if [ -z "$ready" ]; then echo "The example API did not answer within 60 s:" >&2;
 # run <expected exit code> <stdout file> <stderr file> <command args...>: runs the CLI, echoes both streams, checks the code.
 run() {
   local want=$1 out=$2 err=$3; shift 3
-  set +e; "$exe" "${args[@]}" "$@" > "$out" 2> "$err"; local code=$?; set -e
+  # Git Bash would rewrite an API path such as /me into a Windows path; the CLI's arguments are already in native form.
+  set +e; MSYS_NO_PATHCONV=1 "$exe" "${args[@]}" "$@" > "$out" 2> "$err"; local code=$?; set -e
   echo "\$ bijecta-example $*"
   # token --print writes a bearer token to stdout; keep it out of the log (the issuer is a throwaway, but CI logs persist).
   case " $* " in *" --print "*) echo "(stdout withheld)" ;; *) cat "$out" ;; esac
