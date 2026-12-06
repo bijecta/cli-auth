@@ -5,7 +5,7 @@ project is going and what "done" means for each milestone. Detailed checklists f
 an active milestone live in their own plan file (as [storage-plan.md](storage-plan.md)
 did for storage); architecture choices live in [ADRs](decisions/).
 
-Last updated: 2026-12-05.
+Last updated: 2026-12-06.
 
 ## Direction
 
@@ -39,19 +39,17 @@ HTTP and DI layer, then the first preview.
   platform stores, protected cross-process tests, sample, AOT smoke, and docs (PR #18,
   branch `milestone-3/platform-stores`). Evidence is under milestone 3 below; PR #18's
   final hosted run is recorded in its merge commit.
-- Active: milestone 4 (login ergonomics). Its task-by-task plan will be internal, in the
-  parent workspace, outside Git.
-- In review (branch `ci/browser-callback-flake`): the Linux integration job failed twice on PR #18 (runs
-  47431749792 and 47438109464) with `BrowserUnavailable` at the test browsers' "loopback callback" stage, which used
-  a 15 s or 20 s Playwright page default. The test browsers now wait 45 s for the callback page (Core allows 180 s)
-  and print a URL-free callback trace on failure. Stress runs of the job (80 jobs, one round under CPU and disk load)
-  did not reproduce it. If it recurs, the trace says whether the callback was never sent, unanswered, or failed in
-  Chromium.
-- **Next action:** after PR #18 merges, settle milestone 4's "decide first" item with the
-  maintainer: several accounts per profile with switching (`gh auth switch`,
-  `az account set`), or one account per profile. Record the choice by extending the ADR
-  that covers profile scope ([ADR 0004](decisions/0004-authenticator-storage-and-profile-scope.md)),
-  then plan the remaining milestone 4 items.
+- Done: PR #18 merged (`6f88d9b`); PR #19 (browser test callback wait) merged (`68d1954`).
+- Active: milestone 4 (login ergonomics). Decided 2026-12-06 with the maintainer: one account
+  per profile (hosts use several profiles), `AccessToken` gains a source and an optional
+  expiry (pre-1.0 breaking change), and an environment-variable override reported as its own
+  status kind. The task-by-task plan is internal, in the parent workspace, outside Git. It
+  lands in three PRs: accounts and custom transport; the advisory browser check; the
+  environment token and `token --print`.
+- **Next action:** on branch `milestone-4/accounts-and-transport`, the account model is
+  documented (ADR 0004, "Several accounts" usage section). Next, add an optional
+  `HttpMessageHandler` to `CliAuthenticator`'s public constructor, with protocol tests that
+  show deadlines, size bounds, origin checks, and the no-redirect policy still apply.
 
 ## Rules for every milestone
 
@@ -273,8 +271,11 @@ sessions, and scripts.
   variable name, and the library never stores that token.
 - A token-printing API for scripts (`gh auth token` style).
 - Custom `HttpClient` and proxy configuration for login and refresh (corporate proxies).
-- Decide first: several accounts per profile with switching (`gh auth switch`,
-  `az account set`), or keep one account per profile.
+- [x] Decide first: one account per profile (decided 2026-12-06). Hosts that want several
+  accounts define several profiles; recorded in
+  [ADR 0004](decisions/0004-authenticator-storage-and-profile-scope.md) and
+  [authenticator composition](usage/authenticator-composition.md). Several accounts per
+  profile with switching stays additive before 1.0 if users ask.
 
 Done when: the sample CLI covers these on all three OSes, AOT-published, with
 protected storage.
