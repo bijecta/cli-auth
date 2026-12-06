@@ -46,11 +46,11 @@ HTTP and DI layer, then the first preview.
   status kind. The task-by-task plan is internal, in the parent workspace, outside Git. It
   lands in three PRs: accounts and custom transport; the advisory browser check; the
   environment token and `token --print`.
-- **Next action:** on branch `milestone-4/accounts-and-transport`, the account model is
-  documented (ADR 0004, "Several accounts" usage section) and Core accepts an optional
-  `HttpMessageHandler` as its innermost transport (ADR 0001, "Custom transport"; local
-  verification only). Next, add the sample's `--proxy` option, keep the AOT smoke check
-  passing, and document the transport in the usage docs.
+- **Next action:** on branch `milestone-4/accounts-and-transport`, the account model, the
+  optional `HttpMessageHandler` transport in Core (ADR 0001, "Custom transport"), the
+  sample's `--proxy` option with its AOT smoke check, and the usage docs are done (local
+  verification only). Next: push the branch and open PR A (accounts and custom transport),
+  wait for the seven hosted checks, then milestone 4's advisory browser check (ADR 0002).
 
 ## Rules for every milestone
 
@@ -271,15 +271,20 @@ sessions, and scripts.
 - An environment-variable token override for CI and scripts. The host chooses the
   variable name, and the library never stores that token.
 - A token-printing API for scripts (`gh auth token` style).
-- Custom `HttpClient` and proxy configuration for login and refresh (corporate proxies).
+- [x] Custom `HttpClient` and proxy configuration for login and refresh (corporate proxies).
   Core part done: `CliAuthenticator` takes an optional `HttpMessageHandler` as its innermost
   transport for discovery, login, and refresh (remote revocation, still deferred, will use it)
   ([ADR 0001](decisions/0001-protocol-ownership-and-extension-boundaries.md), "Custom
   transport"). Handler exceptions and `null` responses map to `NetworkFailure`; protocol
   tests show the deadline, size bounds, origin checks, and no-redirect policy still apply
-  and that Core never disposes the handler. Verified locally (ProtocolTests 179 and
-  UnitTests 165 on `net10.0` and `net11.0`); hosted CI pending. Remaining: the sample's
-  `--proxy` option and the usage docs.
+  and that Core never disposes the handler. The sample's `--proxy <url>` option (on `demo`,
+  `login`, `token`, `logout`; accepted on `status` and `list`) builds a `SocketsHttpHandler`
+  with the proxy, and an invalid URL is `InvalidConfiguration` (exit 2). The AOT smoke
+  checks both a dead proxy on `status` (no network I/O) and `--proxy not-a-url`; usage docs
+  in [authenticator composition](usage/authenticator-composition.md), "Custom HTTP
+  transport and proxies". Verified locally (ProtocolTests 179 and UnitTests 165 on
+  `net10.0` and `net11.0`; osx-arm64 AOT publish and smoke passed, red before the
+  option existed); hosted CI pending.
 - [x] Decide first: one account per profile (decided 2026-12-06). Hosts that want several
   accounts define several profiles; recorded in
   [ADR 0004](decisions/0004-authenticator-storage-and-profile-scope.md) and

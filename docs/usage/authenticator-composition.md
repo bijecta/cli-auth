@@ -201,6 +201,45 @@ performs another deletion, so it cannot remove a newer login.
 The default public adapter reports Unsupported for revocation. No live provider
 revocation or browser SSO logout is claimed by these fake-tested orchestration rules.
 
+## Custom HTTP transport and proxies
+
+`CliAuthenticator` takes an optional trailing `httpMessageHandler` parameter: the innermost
+transport for discovery, login, and refresh. Remote revocation is not implemented yet; when
+it is, it will use the same handler. Without it, Core uses its own default transport. The
+contract is in the constructor's XML documentation and
+[ADR 0001](../decisions/0001-protocol-ownership-and-extension-boundaries.md), "Custom
+transport".
+
+A corporate proxy:
+
+```csharp
+using var handler = new SocketsHttpHandler
+{
+    Proxy = new WebProxy(new Uri("http://proxy.example.test:8080")),
+    UseProxy = true,
+    AllowAutoRedirect = false,
+    UseCookies = false
+};
+var auth = new CliAuthenticator(profiles, store, httpMessageHandler: handler);
+```
+
+The sample CLI does this for `--proxy <url>` (an absolute `http` or `https` URL; anything
+else is `InvalidConfiguration`).
+
+- **Lifetime.** The host owns the handler and disposes it after the authenticator is no
+  longer used. Core never disposes it.
+- **Thread safety.** The handler must be safe for concurrent use; one authenticator can
+  run several operations at once.
+- **What still applies.** Core's per-request deadlines, response-size bounds,
+  endpoint-origin checks, and no-automatic-redirect policy stay in force. Handler
+  exceptions surface as `NetworkFailure`.
+- **Custom certificate authorities.** To trust a private CA, set
+  `SslOptions.RemoteCertificateValidationCallback` on the `SocketsHttpHandler`. Validation
+  policy is the host's responsibility: Core does not inspect it, and a callback that
+  accepts every certificate removes TLS protection for the sign-in and the tokens.
+- **Tests.** A fake `HttpMessageHandler` lets a test script provider responses without a
+  network.
+
 ## Verified scope
 
 Tests use controlled completion barriers rather than browser interaction or sleeps
