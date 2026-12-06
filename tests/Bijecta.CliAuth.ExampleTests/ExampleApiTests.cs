@@ -23,7 +23,7 @@ public sealed class ExampleApiTests : IAsyncLifetime
         var port = ((IPEndPoint)probe.LocalEndpoint).Port;
         probe.Stop();
         _origin = $"http://127.0.0.1:{port}";
-        _app = ExampleApi.Create(["--urls", _origin]);
+        _app = ExampleApi.Create(["--urls", _origin, "--Logging:LogLevel:Default=Warning"]);
         await _app.StartAsync();
     }
 
@@ -113,5 +113,28 @@ public sealed class ExampleApiTests : IAsyncLifetime
         var third = await auth.RenewAccessTokenAsync("work", renewed, TestContext.Current.CancellationToken);
         using var last = await GetAsync("/admin", third);
         Assert.Equal(HttpStatusCode.OK, last.StatusCode);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task ARotatedAwayRefreshTokenIsRejected()
+    {
+        async Task<HttpResponseMessage> Post(string path, params (string, string)[] fields) =>
+            await _http.PostAsync(_origin + "/issuer/" + path,
+                new FormUrlEncodedContent(fields.ToDictionary(f => f.Item1, f => f.Item2)), TestContext.Current.CancellationToken);
+        async Task<JsonElement> Read(HttpResponseMessage reply) =>
+            JsonDocument.Parse(await reply.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).RootElement.Clone();
+
+        var device = await Read(await Post("device", ("client_id", "bijecta-example-cli")));
+        var grant = ("grant_type", "urn:ietf:params:oauth:grant-type:device_code");
+        var code = ("device_code", device.GetProperty("device_code").GetString()!);
+        using var pending = await Post("token", grant, code);
+        Assert.Equal("authorization_pending", (await Read(pending)).GetProperty("error").GetString());
+        var tokens = await Read(await Post("token", grant, code));
+        var old = ("refresh_token", tokens.GetProperty("refresh_token").GetString()!);
+        using var first = await Post("token", ("grant_type", "refresh_token"), old);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        using var reused = await Post("token", ("grant_type", "refresh_token"), old);
+        Assert.Equal(HttpStatusCode.BadRequest, reused.StatusCode);
+        Assert.Equal("invalid_grant", (await Read(reused)).GetProperty("error").GetString());
     }
 }
