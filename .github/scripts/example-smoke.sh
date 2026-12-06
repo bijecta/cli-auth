@@ -26,15 +26,17 @@ cleanup() {
   kill "$api_pid" 2> /dev/null || true
   # Git Bash: also end the native process by its Windows PID if the MSYS kill did not reach it.
   if [ -r "/proc/$api_pid/winpid" ]; then taskkill //F //T //PID "$(cat "/proc/$api_pid/winpid")" > /dev/null 2>&1 || true; fi
-  wait "$api_pid" 2> /dev/null || true
+  # A bounded poll instead of `wait`: a server that ignores kill must not hang the step.
+  for _ in 1 2 3 4 5; do kill -0 "$api_pid" 2> /dev/null || break; sleep 1; done
 }
 trap cleanup EXIT
 
 echo "== wait for the example API"
 ready=
 for _ in $(seq 1 60); do
-  if curl -sf "$origin/issuer/.well-known/openid-configuration" > /dev/null 2>&1; then ready=1; break; fi
+  # Check our own process first, so another service already on the port cannot pass as ready.
   if ! kill -0 "$api_pid" 2> /dev/null; then echo "The example API exited early:" >&2; cat "$work/api.log" >&2; exit 1; fi
+  if curl -sf --max-time 2 "$origin/issuer/.well-known/openid-configuration" > /dev/null 2>&1; then ready=1; break; fi
   sleep 1
 done
 if [ -z "$ready" ]; then echo "The example API did not answer within 60 s:" >&2; cat "$work/api.log" >&2; exit 1; fi
