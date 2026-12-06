@@ -1,8 +1,8 @@
 # 0010: Provider compatibility
 
-Status: Accepted (sections 1–5)
+Status: Accepted (sections 1–6)
 
-Date: 2026-11-01 (roadmap milestone 2, phase 0); section 2: 2026-11-02 (phase 1); section 5: 2026-12-02 (re-plan)
+Date: 2026-11-01 (roadmap milestone 2, phase 0); section 2: 2026-11-02 (phase 1); section 5: 2026-12-02 (re-plan); section 6 and the `audience` decision: 2026-12-06 (milestone 5)
 
 ## Context
 
@@ -141,12 +141,14 @@ No Core change:
 - Discovery advertises the device and revocation endpoints and S256 (and `plain`, which Core never sends).
 - The device verification page asks the user to confirm the code before signing in; that is page automation only.
 
-### Open question: `audience`
+### `audience` (decided 2026-12-06, milestone 5)
 
-Core cannot send Auth0's `audience` authorization parameter, so the access token it obtains is only for Auth0's
-`/userinfo`. A CLI that calls its own API needs an access token for that API. Adding a provider-neutral option for
-extra authorization parameters (or a resource indicator, RFC 8707) is a public API change and is left for a
-separate decision; the guide documents the limit.
+Without Auth0's `audience` authorization parameter, the access token Core obtains is only for Auth0's `/userinfo`,
+and a CLI that calls its own API needs a token for that API. The question was open here; it is closed by the
+provider-neutral option in section 6: `OidcProfile.AdditionalAuthorizationParameters` with
+`("audience", "<api identifier>")`. Provider hosted verification (the access token is a JWT whose `aud` contains
+the identifier) is added to the provider workflow with the example CLI, and the [guide](../providers/auth0.md)
+documents the setting.
 
 ## 4. Microsoft Entra ID (phase 4)
 
@@ -210,3 +212,65 @@ the provider list:
 - **MFA requests move** to the integration-layer milestone (roadmap milestone 5), next to step-up challenges, which
   they answer. Their decisions are still recorded here when that work starts.
 - **Okta stays in scope**, paused until an account is available, and no longer blocks later milestones.
+
+## 6. MFA requests and additional authorization parameters (2026-12-06)
+
+Decided for milestone 5. The requests are OIDC Core parameters or a provider-neutral name/value list; no provider
+name or branch enters Core (section 1 and ADR 0001).
+
+### Additional authorization parameters (closes the `audience` question)
+
+- `OidcProfile.AdditionalAuthorizationParameters` is an ordered list of name/value pairs. It is sent on the
+  authorization request (browser), the device authorization request, and the token requests of the device and
+  refresh grants. Auth0 requires `audience` on the first two; sending it on refresh is harmless and keeps the
+  audience stable. It is the typed option section 1 asked for, not a free-form dictionary: names are validated
+  and Core's own parameters cannot be overridden.
+- A name is non-empty and URL-safe, unique, and not reserved. Reserved names are the ones Core owns:
+  `client_id`, `redirect_uri`, `response_type`, `scope`, `state`, `nonce`, `code_challenge`,
+  `code_challenge_method`, `prompt`, `login_hint`, `acr_values`, `max_age`, `claims`, `grant_type`, `code`,
+  `code_verifier`, `refresh_token`, `device_code`, `request`, `request_uri`, and the client authentication names
+  `client_secret`, `client_assertion`, and `client_assertion_type`. Core is a public client and never sends a
+  secret or assertion, so a host cannot add one through this list (section 5). Invalid names are
+  `InvalidConfiguration`. Values are never echoed in errors, `ToString`, or debugger views.
+- The list is not part of the session key: changing it does not orphan a stored session, and a stored token keeps
+  the audience it was issued for until the user logs in again.
+- Not chosen: RFC 8707 `resource` as a typed option (Auth0 uses `audience`, and several providers differ; this list
+  carries either) and a dictionary of arbitrary extra parameters on the login call (those would bypass the
+  reserved-name check).
+
+### MFA requests
+
+- `OidcProfile` and `LoginOptions` accept `acrValues` (ordered), `maxAge` (whole seconds, 0 to 30 days), and
+  `claimsRequest` (one JSON object of at most 8 KiB, sent as given). A login's value replaces the profile default
+  for that login; there is no merging. They are sent on the authorization request and the device authorization
+  request. `prompt=login` stays `LoginOptions.ForceReauthentication`. MFA itself happens on the provider's page.
+- **acr is a strict ordinal match.** When acr values were requested, the ID token's `acr` must be present and equal
+  one of them (maintainer decision, 2026-12-06). There is no "also accept" list and no host callback yet; a
+  per-profile list of accepted values could be added later without breaking this. Provider fixtures must be
+  configured to echo the requested value.
+- **max_age:** the ID token's `auth_time` must be present and no older than `max_age` plus the 60 s clock skew
+  the ID token lifetime check already allows.
+- A failed check is `AuthErrorCode.AuthenticationRequirementNotMet` (appended last) and nothing is stored. The
+  messages differ so a host can tell the cause: "The login's authentication context class did not satisfy the
+  request." for acr, and "The login was not recent enough for the requested maximum age." for `max_age`. Neither
+  names a claim value. When both are requested, acr is checked first.
+- `amr` is recorded, not validated: its values are not standardized for matching. The `claims` request is not
+  validated against the result: an essential claim has no general success test, and the protected API's next
+  response is the check.
+- Recorded context: `acr`, `amr`, `auth_time`, and the acr values the login accepted are stored with the session
+  and reported by `LoginResult` and `SessionStatus` (`AuthenticationContext`, `AuthenticationMethods`,
+  `AuthenticatedAtUtc`; null or empty when unknown, and always so for environment tokens). The refresh rule is in
+  [ADR 0009](0009-silent-refresh.md), "Authentication context on refresh".
+- Providers may ignore an MFA request, which the checks detect. Discovery's `acr_values_supported` is not used
+  (Duende does not advertise it, section 2); the returned claim decides. Per-provider results (Keycloak with
+  `acr` requested and met, requested and ignored; Entra with a claims request; Auth0 with `audience`) come with
+  the example CLI and its provider workflow, and the compatibility table's "MFA request" cells change only
+  after a hosted run (section 1).
+
+### Alternatives considered
+
+- **Accept any `acr` the provider returns when it differs:** an ignored request would pass as success, which
+  milestone 5 treats as a failure.
+- **Merge profile and login values:** replacement matches how a step-up challenge supplies a complete
+  requirement and is easier to reason about.
+- **Validate `acr` against discovery's `acr_values_supported`:** providers omit or misreport it.

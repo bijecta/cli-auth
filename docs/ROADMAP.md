@@ -40,16 +40,18 @@ HTTP and DI layer, then the first preview.
   branch `milestone-3/platform-stores`). Evidence is under milestone 3 below; PR #18's
   final hosted run is recorded in its merge commit.
 - Done: PR #18 merged (`6f88d9b`); PR #19 (browser test callback wait) merged (`68d1954`).
-- Milestone 4 (login ergonomics) is complete locally, pending hosted CI on PR #22
-  (`milestone-4/environment-token`) and the merges of PR #20 (`milestone-4/accounts-and-transport`),
-  PR #21 (`milestone-4/browser-check`), and PR #22, in that order (#22 stacks on the others).
-  Decided 2026-12-06 with the maintainer: one account per profile (hosts use several
-  profiles), `AccessToken` gains a source and an optional expiry (pre-1.0 breaking change),
-  and an environment-variable override reported as its own status kind. The task-by-task
-  plan is internal, in the parent workspace, outside Git. The final-review fixes (proxy
-  user info rejected, doc and smoke tightening) are included in PR #22.
-- **Next action:** wait for PR #22's seven hosted checks; merge #20, #21, and #22 in that
-  order when the maintainer asks. After they merge, plan milestone 5 (integration layer).
+- Done: milestone 4 (login ergonomics) is complete and merged: PR #20
+  (`milestone-4/accounts-and-transport`, hosted run 47654512216), PR #21
+  (`milestone-4/browser-check`, run 47661009739), and PR #22 (`milestone-4/environment-token`, run
+  47661460620), all seven checks green; `main` is at `e35c596`. Decided 2026-12-06 with the
+  maintainer: one account per profile, `AccessToken` gains a source and an optional expiry
+  (pre-1.0 breaking change), and an environment-variable override reported as its own status kind.
+- Milestone 5 (integration layer) is in progress, delivered as three PRs: A, Core (branch
+  `milestone-5/core-requests`: request options, authentication context, renewal, and their docs and
+  ADRs; complete locally, not yet pushed), B, Extensions (DI registration and the HTTP handler), and C,
+  the example CLI and API with its CI. The task plan is internal, in the parent workspace, outside Git.
+- **Next action:** open PR A (Core) against `main` with milestone 5 and project board 2, and wait for its
+  seven hosted checks; then build Extensions (PR B).
 
 ## Rules for every milestone
 
@@ -260,7 +262,7 @@ damaged blob and a foreign master-key GUID ran and passed on both targets, and o
 the no-session-bus probe test ran and passed. PR #18's final hosted run is recorded in
 the merge commit.
 
-### 4. Login ergonomics — complete locally, hosted CI pending on PR #22
+### 4. Login ergonomics — complete
 
 Make login behave the way people expect from `gh auth` and `az login`, for laptops, SSH
 sessions, and scripts.
@@ -333,16 +335,12 @@ sessions, and scripts.
 Done when: the sample CLI covers these on all three OSes, AOT-published, with
 protected storage.
 
-Evidence: hosted runs so far are PR #20, run 47654512216 on `3877c08`, and PR #21, run
-47654921586 on `913c349`, both 7/7 green. PR #22's hosted run is not yet recorded; the
-milestone is done when PR #22 merges with its seven checks green on all three OSes. Final
-local pass on PR #22 (macOS, 2026-12-06): locked restore of `Bijecta.CliAuth.slnx` and
-`Bijecta.CliAuth.IntegrationTests.slnx`; both solutions build in Release with 0 warnings
-and 0 errors; `dotnet test --solution Bijecta.CliAuth.slnx -c Release --no-build` passes on
-`net10.0` and `net11.0` (718 tests each, 686 passed, 32 platform skips, 0 failed); both
-`dotnet format --verify-no-changes` runs clean; all six libraries build with
-`-p:IsAotCompatible=true` with 0 warnings; the osx-arm64 AOT publish and `aot-smoke.sh`
-passed.
+Evidence: merged as PR #20 (run 47654512216 on `3877c08`), PR #21 (run 47661009739), and PR #22 (run
+47661460620), each 7/7 green on all three OSes; `main` is at `e35c596`. Final local pass on PR #22
+(macOS, 2026-12-06): locked restore of both solutions; both build in Release with 0 warnings and 0
+errors; `Bijecta.CliAuth.slnx` tests pass on `net10.0` and `net11.0` (718 tests each, 686 passed, 32
+platform skips); both `dotnet format --verify-no-changes` runs clean; all six libraries build with
+`-p:IsAotCompatible=true` with 0 warnings; the osx-arm64 AOT publish and `aot-smoke.sh` passed.
 
 ### 5. Integration layer
 
@@ -353,37 +351,47 @@ Help the CLI call APIs once login works.
 - An HTTP message handler that attaches access tokens, refreshes when needed, and
   surfaces step-up challenges (RFC 9470 `insufficient_user_authentication`, Entra
   claims challenges) to the host.
-- MFA requests (moved from milestone 2): optional `acr_values`, `max_age`, and
-  `prompt=login` per profile or login, plus validation of the returned `acr`/`amr`
-  claims so an ignored request is detected. MFA itself always happens on the
-  provider's page.
-- An option to send Auth0's `audience` (public API change), so Auth0 issues access
-  tokens that APIs can validate.
+- MFA requests (moved from milestone 2): optional `acr_values`, `max_age`, and `claims`
+  per profile or login (`prompt=login` already exists), plus validation of the returned
+  `acr` and `auth_time` so an ignored request is detected; `amr` is recorded only. MFA
+  itself always happens on the provider's page.
+- A provider-neutral way to send Auth0's `audience` (public API change), so Auth0 issues
+  access tokens that APIs can validate.
 - A System.CommandLine example CLI calling a real API, with `login`, `logout`,
   `status`, `list`, and `token` commands.
 
-Progress (branch `milestone-5/core-requests`):
+Delivery: PR A Core, PR B Extensions, PR C example CLI and API (decisions in ADRs
+[0009](decisions/0009-silent-refresh.md), [0010](decisions/0010-provider-compatibility.md) section 6, and
+[0001](decisions/0001-protocol-ownership-and-extension-boundaries.md) for Extensions).
 
-- [x] Authorization request options: profile and login `acr_values`, `max_age`, and `claims`
-  (browser and device), plus host-chosen `additionalAuthorizationParameters` (for example Auth0's
-  `audience`) on the authorization, device, and refresh requests. Validated locally; none is part
-  of the session key. Verified locally on net10.0 and net11.0; hosted CI pending.
-- [x] Authentication context at login: the ID token's `acr` must equal (ordinal) one requested value and
-  `auth_time` must satisfy `max_age` (60 s skew), else `AuthenticationRequirementNotMet` and nothing is
-  stored; `LoginResult` reports `AuthenticationContext`, `AuthenticationMethods` (`amr`, recorded only),
-  and `AuthenticatedAtUtc`. `client_secret` and client assertion names are now reserved. Verified locally on
-  net10.0 and net11.0; hosted CI pending.
-- [x] Authentication context stored and checked on refresh: the session record keeps `acr`, `amr`,
-  `auth_time`, and the acr values the last login accepted (optional `authentication` object, schema
-  version 1); `SessionStatus` reports the same three values. A refreshed ID token's values replace the
-  recorded ones when present; a refreshed `acr` outside the accepted set fails with
-  `ReauthenticationRequired` and keeps the stored session; `max_age` is not applied on refresh. Verified
-  locally on net10.0 and net11.0; hosted CI pending.
-- [x] `ICliAuthenticator.RenewAccessTokenAsync(profile, rejected)`: under the session lock, refreshes when the
-  stored token is the rejected one (compared ordinally by value); returns the stored token without network
-  I/O when another caller already renewed. Environment tokens, signed-out sessions, and sessions without a
-  refresh token fail with `ReauthenticationRequired`; the acr check applies as for any refresh. Verified
-  locally on net10.0 and net11.0; hosted CI pending.
+PR A, Core (branch `milestone-5/core-requests`; verified locally on `net10.0` and `net11.0`, hosted CI pending):
+
+- [x] `acr_values`, `max_age`, and `claims` per profile or login, browser and device (`8f8a687`).
+- [x] `additionalAuthorizationParameters` (for example Auth0's `audience`) on authorization, device, and
+  refresh requests; reserved names include `client_secret` and client assertions (`8f8a687`, `66081ff`).
+- [x] Login rejects an `acr` outside the request or an `auth_time` older than `max_age` with
+  `AuthenticationRequirementNotMet`, with separate messages (`66081ff`, `111a549`).
+- [x] `acr`, `amr`, `auth_time`, and the accepted acr values are stored and reported; a refreshed `acr`
+  outside the accepted set is `ReauthenticationRequired` and keeps the session (`7b5e413`).
+- [x] `RenewAccessTokenAsync` after a 401 (TOK-03; environment tokens rejected) (`d26b481`).
+- [x] Usage docs, provider guide, ADR 0009 and 0010 updates.
+- [ ] Hosted CI green and PR A merged. Local pass (macOS, 2026-12-06): both solutions build in Release with 0
+  warnings; `Bijecta.CliAuth.slnx` tests pass on `net11.0` and `net10.0` (806 each, 32 platform skips, 0
+  failed); both format checks clean; all six libraries build with `-p:IsAotCompatible=true`, 0 warnings.
+
+PR B, Extensions:
+
+- [ ] `AddCliAuth` with source-generated configuration binding.
+- [ ] Token-attaching HTTP handler: origin allow-list, one renewal after a plain 401, step-up challenges as
+  `StepUpRequiredException`.
+- [ ] ADR 0001 update and usage docs.
+
+PR C, example:
+
+- [ ] System.CommandLine example CLI and protected API with an in-repo issuer, AOT-published, run on all three
+  OSes in required CI.
+- [ ] Provider workflow checks `audience` (Auth0), claims requests (Entra), and `acr` (Keycloak); the
+  compatibility table's "MFA request" cells change after those hosted runs.
 
 Done when: the example CLI calls a protected API with automatic refresh, AOT-published,
 on all three OSes.

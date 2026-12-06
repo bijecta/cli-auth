@@ -103,6 +103,25 @@ new OidcProfile("<application>", "<profile>", new Uri("https://<tenant>.<region>
     callback: new BrowserCallbackOptions(<port>));
 ```
 
+## Calling your own API
+
+Create an API in Auth0 (**Applications → APIs**) and use its identifier as the `audience`. Pass it as an
+additional authorization parameter. Core sends it on the authorization request, the device authorization request,
+and the device and refresh token requests, so Auth0 issues a JWT access token for that API:
+
+```csharp
+new OidcProfile("<application>", "<profile>", new Uri("https://<tenant>.<region>.auth0.com/"), "<client-id>",
+    scopes: ["profile", "offline_access"], persistence: PersistenceMode.Plaintext,
+    callback: new BrowserCallbackOptions(<port>),
+    additionalAuthorizationParameters: [new("audience", "<api identifier>")]);
+```
+
+Grant the application access to the API and list any API scopes in `scopes`. The parameter is not part of the
+session key; after you change it, log in again to get a token for the new audience. The library does not decode
+the access token. Whether the access token's `aud` contains the identifier is checked by the provider workflow
+once the example CLI lands, so the compatibility table keeps its cells until a hosted run
+([ADR 0010](../decisions/0010-provider-compatibility.md) section 6).
+
 ## Integration test variables
 
 | Variable | Value |
@@ -128,8 +147,7 @@ Consent denial is skipped: first-party applications are not asked for consent.
 - Discovery advertises `revocation_endpoint` (`/oauth/revoke`); the library does not call it yet.
 - Discovery lists `plain` alongside `S256`; the library always sends S256.
 - Without an `audience`, the access token is only good for Auth0's `/userinfo`. Calling your own API needs an
-  access token for that API, requested with Auth0's `audience` parameter, which the library cannot send yet (see
-  below).
+  access token for that API: set `audience` (see [Calling your own API](#calling-your-own-api)).
 
 ## Known limits and troubleshooting
 
@@ -140,5 +158,5 @@ Consent denial is skipped: first-party applications are not asked for consent.
 | Login fails before the browser opens | `CallbackRejected` | The registered port is in use. Free it, or register another port. |
 | A refresh after the shifted test clock fails | `ProtocolFailure` | The ID token outlives the shifted clock only if **ID Token Expiration** is at least the access token lifetime (tests only). |
 | A refresh asks for a new login | `ReauthenticationRequired` (`invalid_grant`) | A used refresh token was presented outside the overlap period, or it expired. Log in again, or set a short overlap period. |
-| The access token is rejected by your API | none | It was issued for `/userinfo`: the library cannot request an `audience` yet. |
+| The access token is rejected by your API | none | The profile has no `audience`, so the token was issued for `/userinfo`: add `("audience", "<api identifier>")` to `additionalAuthorizationParameters`, then log in again. |
 | The device page shows a CAPTCHA | `LoginTimedOut` | Bot Detection challenged the login. Interactive users can solve it; the tests cannot. |

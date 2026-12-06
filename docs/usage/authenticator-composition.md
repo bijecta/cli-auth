@@ -148,6 +148,109 @@ generation, and returns ReauthenticationRequired. It never reuses the previous
 refresh token. Stored issuer/client/scope mismatches fail as StorageCorrupt rather
 than becoming a usable token or being silently reset.
 
+## Renewal after an API rejects a token
+
+When an API answers 401 to a stored access token, ask for a renewal instead of
+calling `GetAccessTokenAsync` again, which would return the same still-valid token:
+
+```csharp
+var token = await auth.GetAccessTokenAsync("work", ct);
+var response = await SendAsync(token);                  // the API says 401
+if (response.StatusCode == HttpStatusCode.Unauthorized)
+{
+    token = await auth.RenewAccessTokenAsync("work", token, ct);
+    response = await SendAsync(token);
+}
+```
+
+`RenewAccessTokenAsync(profile, rejected)` works under the session lease, like silent
+refresh. If the stored access token is the rejected one (compared by value), it refreshes
+whatever the token's expiry and returns the new token. If the stored token is already a
+different one, because another caller or process renewed first, or the 401 belongs to an
+old token, it returns the stored token and makes no network request, so a late 401 never
+invalidates a newer token. It never starts a login.
+
+- An environment token ([below](#environment-variable-override)) cannot be renewed: the
+  call fails with ReauthenticationRequired before reading storage or taking the lock.
+  Treat a 401 for it as the API's answer.
+- A signed-out session, a session without a refresh token, or a rejected refresh token is
+  ReauthenticationRequired. Other refresh failures propagate; the rejected token is never
+  handed back.
+- The same refresh rules apply, including the acr check in the next section.
+
+Custom `ICliAuthenticator` implementations must add this member (source-breaking before
+1.0, [ADR 0009](../decisions/0009-silent-refresh.md)).
+
+## MFA requests and authorization parameters
+
+`OidcProfile` and `LoginOptions` take optional `acrValues`, `maxAge`, and `claimsRequest`.
+The profile sets the default; a login's own value replaces it for that login (no merging).
+Both flows send them: the browser flow on the authorization request, the device flow on the
+device authorization request. MFA itself always happens on the provider's page; Core never
+prompts for a code.
+
+```csharp
+var profile = new OidcProfile("example.my-cli", "work", new Uri("https://id.example.test"),
+    "my-cli", ["api.read"], persistence: PersistenceMode.Plaintext,
+    acrValues: ["1"]);                                   // default for every login
+
+// A step-up login for one call: replaces the profile default.
+var result = await auth.LoginAsync("work",
+    new LoginOptions(acrValues: ["mfa"], maxAge: TimeSpan.FromMinutes(5)), ct);
+// result.AuthenticationContext is "mfa"; result.AuthenticatedAtUtc is the provider's auth_time.
+```
+
+- `acrValues`: entries without whitespace, sent space-separated in the given order.
+- `maxAge`: whole seconds, 0 to 30 days. `ForceReauthentication` (`prompt=login`) stays a separate
+  browser-flow option.
+- `claimsRequest`: one JSON object as text, at most 8 KiB, sent as the `claims` parameter. It
+  is not echoed in errors, `ToString`, or debugger views.
+- Invalid values are InvalidConfiguration at construction, without echoing them.
+
+Core checks the result and rejects an ignored request. A login that completes but does not
+satisfy a request fails with `AuthenticationRequirementNotMet` and stores nothing:
+
+| Requested | The ID token must have | Otherwise (message) |
+|---|---|---|
+| `acrValues` | an `acr` equal to one of the values, compared as exact ordinal strings | "The login's authentication context class did not satisfy the request." |
+| `maxAge` | an `auth_time` no older than `maxAge` plus 60 seconds of clock skew | "The login was not recent enough for the requested maximum age." |
+
+Messages never name claim values. `amr` is recorded but not validated, and the `claims`
+request is not validated either: the protected API's next response is the check. A provider
+that returns a different acr for the same assurance (for example a URN for `mfa`) fails the
+strict match; configure the provider to echo the requested value.
+
+`LoginResult` and `SessionStatus` report `AuthenticationContext` (`acr`),
+`AuthenticationMethods` (`amr`), and `AuthenticatedAtUtc` (`auth_time`); each is null or empty
+when the provider did not say, and an environment token reports none. The session record keeps
+them, plus the acr values the last login accepted, as optional fields. Older records still read.
+
+On refresh, a refreshed ID token's values replace the recorded ones when it carries them. A
+refreshed `acr` outside the set the last login accepted is ReauthenticationRequired, and the
+stored session is kept. A refresh does not re-apply `maxAge`. See
+[ADR 0009](../decisions/0009-silent-refresh.md).
+
+### Additional authorization parameters
+
+Some providers need a parameter Core does not model, most often Auth0's `audience`. The profile
+takes host-chosen name/value pairs, sent on the authorization and device authorization requests
+and on the device and refresh token requests:
+
+```csharp
+new OidcProfile("example.my-cli", "work", new Uri("https://<tenant>.<region>.auth0.com/"), "my-cli",
+    ["profile", "offline_access"], persistence: PersistenceMode.Plaintext,
+    additionalAuthorizationParameters: [new("audience", "https://api.example.test")]);
+```
+
+Names must be URL-safe and unique, and cannot be one Core owns: `client_id`, `redirect_uri`,
+`response_type`, `scope`, `state`, `nonce`, `code_challenge`, `code_challenge_method`, `prompt`,
+`login_hint`, `acr_values`, `max_age`, `claims`, `grant_type`, `code`, `code_verifier`,
+`refresh_token`, `device_code`, `request`, `request_uri`, and the client authentication names
+`client_secret`, `client_assertion`, and `client_assertion_type` (Core is a public client).
+Violations are InvalidConfiguration, and values are never echoed. Like the MFA defaults, the list
+is not part of the session key, so changing it does not orphan a session; a stored token keeps its
+audience until the next login. See [ADR 0010](../decisions/0010-provider-compatibility.md) section 6.
+
 ## Login transaction coordination
 
 The implemented sequence is:
