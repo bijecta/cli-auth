@@ -74,6 +74,9 @@ does not certify the security of a custom backend; extension authors own its rea
 protection and atomicity guarantees. Backend selection remains explicit, with no
 OS detection, per-profile routing, or plaintext fallback.
 
+For dependency injection and an `HttpClient` that attaches tokens and handles 401 and step-up
+challenges, see [HTTP and dependency injection](http-and-di.md).
+
 ## Several accounts
 
 A profile holds one account. To let users keep several, define one profile per account.

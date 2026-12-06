@@ -74,7 +74,33 @@ Rejected: an `IWebProxy` option only (too narrow: no custom CA or client
 certificates), and accepting a host `HttpClient` (Core could not guarantee its own
 deadlines, size bounds, and redirect policy on a client the host configured).
 
-## Token-attaching HTTP handler (2026-12-06)
+## Integration layer (2026-12)
+
+Extensions holds the optional host integration: dependency injection and a token-attaching handler. It depends on
+Core plus `Microsoft.Extensions.*` packages only (a unit test pins this), and uses only Core's public API.
+
+### Dependency injection
+
+`AddCliAuth(Action<CliAuthBuilder>)` registers one singleton `ICliAuthenticator` composed from the same public
+pieces as direct construction: profiles, store, optional locks, browser, host `HttpMessageHandler`, and
+`TimeProvider` (a registered one is used when the builder names none).
+
+- **Storage stays explicit.** There is no default store; a missing store, or no profile, is
+  `InvalidConfiguration` when the authenticator is first resolved, not at registration. The host owns and
+  disposes stores and handlers the factories return.
+- **Configuration binding is source-generated.** `AddProfiles(IConfiguration)` binds each child of a section
+  (key = profile name) to `CliAuthProfileSettings` with the configuration binding generator
+  (`EnableConfigurationBindingGenerator`), so there is no reflection and the library analysis step stays at zero
+  warnings. `ToProfile` delegates validation to the `OidcProfile` constructor; a binder or validation failure
+  surfaces as `InvalidConfiguration` and never echoes a configured value (the binder's own messages can quote it).
+- **The handler is a client builder extension.** `AddCliAuthHandler(profile, origins)` adds `CliAuthHandler` to an
+  `HttpClientFactory` client and takes the authenticator from the container.
+
+Rejected: `IOptions<T>` and `IOptionsMonitor` for profiles (profiles are immutable and validated once, and
+options validation would add a second error path), and a default store chosen by operating system (plaintext
+fallback is excluded by design).
+
+### Token-attaching HTTP handler
 
 `CliAuthHandler` (Extensions) attaches a profile's access token to outgoing requests and keeps the
 401 behaviour out of host code.
