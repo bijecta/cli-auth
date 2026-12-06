@@ -32,7 +32,8 @@ internal sealed class RefreshTokenProtocol
                 Address = provider.TokenEndpoint.AbsoluteUri,
                 ClientId = profile.ClientId,
                 ClientCredentialStyle = ClientCredentialStyle.PostBody,
-                RefreshToken = refreshToken
+                RefreshToken = refreshToken,
+                Parameters = AuthenticationRequest.Additional(profile)
             }, ct).ConfigureAwait(false);
             // The provider has answered and may already have rotated the refresh token. Finish validation even if the
             // caller cancels or the coordinator's deadline passes, so the result can be committed (ADR 0009).

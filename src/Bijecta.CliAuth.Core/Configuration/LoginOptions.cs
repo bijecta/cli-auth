@@ -7,10 +7,11 @@ namespace Bijecta.CliAuth.Core;
 [DebuggerDisplay("LoginOptions ({Flow})")]
 public sealed class LoginOptions
 {
-    /// <summary>Creates options; device flow requires presentation and rejects browser-only hints.</summary>
+    /// <summary>Creates options; device flow requires presentation and rejects browser-only hints (acr, max age, and claims apply to both flows).</summary>
     public LoginOptions(LoginFlow flow = LoginFlow.Browser,
         Func<DeviceAuthorizationPrompt, CancellationToken, Task>? deviceAuthorizationHandler = null,
-        string? loginHint = null, bool forceReauthentication = false)
+        string? loginHint = null, bool forceReauthentication = false, IEnumerable<string>? acrValues = null,
+        TimeSpan? maxAge = null, string? claimsRequest = null)
     {
         if (!Enum.IsDefined(flow) ||
             (flow == LoginFlow.Device && (deviceAuthorizationHandler is null || loginHint is not null || forceReauthentication)) ||
@@ -27,6 +28,9 @@ public sealed class LoginOptions
         DeviceAuthorizationHandler = deviceAuthorizationHandler;
         LoginHint = loginHint;
         ForceReauthentication = forceReauthentication;
+        AcrValues = acrValues is null ? null : ContractValidation.AcrValues(acrValues);
+        MaxAge = ContractValidation.MaxAge(maxAge);
+        ClaimsRequest = ContractValidation.ClaimsRequest(claimsRequest);
     }
 
     /// <summary>The selected flow; the library must not silently change it.</summary>
@@ -39,6 +43,13 @@ public sealed class LoginOptions
     public string? LoginHint { get; }
     /// <summary>Whether browser login explicitly requests reauthentication.</summary>
     public bool ForceReauthentication { get; }
+    /// <summary>The <c>acr_values</c> for this login; <see langword="null"/> uses the profile default, otherwise replaces it.</summary>
+    public IReadOnlyList<string>? AcrValues { get; }
+    /// <summary>The <c>max_age</c> for this login; <see langword="null"/> uses the profile default, otherwise replaces it.</summary>
+    public TimeSpan? MaxAge { get; }
+    /// <summary>The OIDC <c>claims</c> request for this login; <see langword="null"/> uses the profile default.</summary>
+    [JsonIgnore, DebuggerBrowsable(DebuggerBrowsableState.Never)]
+    public string? ClaimsRequest { get; }
     /// <summary>Formats without account hints or presentation delegates.</summary>
     public override string ToString() => $"LoginOptions ({Flow})";
 }

@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace Bijecta.CliAuth.Core;
 
 /// <summary>Immutable, locally validated provider and session-isolation configuration.</summary>
@@ -8,7 +10,8 @@ public sealed class OidcProfile
         IEnumerable<string>? scopes = null, PersistenceMode persistence = PersistenceMode.Protected,
         BrowserCallbackOptions? callback = null, bool allowLoopbackHttp = false, TimeSpan? expiryMargin = null,
         IEnumerable<Uri>? allowedEndpointOrigins = null, TimeSpan? refreshAhead = null,
-        string? accessTokenEnvironmentVariable = null)
+        string? accessTokenEnvironmentVariable = null, IEnumerable<string>? acrValues = null, TimeSpan? maxAge = null,
+        string? claimsRequest = null, IEnumerable<KeyValuePair<string, string>>? additionalAuthorizationParameters = null)
     {
         ApplicationId = ContractValidation.Identifier(applicationId);
         ProfileName = ContractValidation.Identifier(profileName);
@@ -48,6 +51,10 @@ public sealed class OidcProfile
         }
         AllowedEndpointOrigins = Array.AsReadOnly(origins.Values.ToArray());
         AccessTokenEnvironmentVariable = ContractValidation.EnvironmentVariableName(accessTokenEnvironmentVariable);
+        AcrValues = ContractValidation.AcrValues(acrValues);
+        MaxAge = ContractValidation.MaxAge(maxAge);
+        ClaimsRequest = ContractValidation.ClaimsRequest(claimsRequest);
+        AdditionalAuthorizationParameters = ContractValidation.AuthorizationParameters(additionalAuthorizationParameters);
     }
 
     /// <summary>The application's non-secret storage namespace.</summary>
@@ -84,4 +91,27 @@ public sealed class OidcProfile
     /// are unaffected. The name is not part of the session key.
     /// </summary>
     public string? AccessTokenEnvironmentVariable { get; }
+    /// <summary>
+    /// Default <c>acr_values</c> for browser and device login, in preference order (empty when unset). Each entry is one
+    /// non-empty token without whitespace. A login's own values replace these. Not part of the session key.
+    /// </summary>
+    public IReadOnlyList<string> AcrValues { get; }
+    /// <summary>
+    /// Default <c>max_age</c> for browser and device login, in whole seconds from zero to 30 days (<see langword="null"/>
+    /// sends none). A login's own value replaces it. Not part of the session key.
+    /// </summary>
+    public TimeSpan? MaxAge { get; }
+    /// <summary>
+    /// A default OIDC <c>claims</c> request: one JSON object of at most 8 KiB, sent as given. A login's own value replaces
+    /// it. Excluded from diagnostics and not part of the session key.
+    /// </summary>
+    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
+    public string? ClaimsRequest { get; }
+    /// <summary>
+    /// Host-chosen name/value pairs, such as Auth0's <c>("audience", "https://api.example")</c>, sent on the authorization
+    /// and device authorization requests and on the device and refresh token requests. Names are URL-safe, unique, and not
+    /// one Core owns. Excluded from diagnostics and not part of the session key.
+    /// </summary>
+    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
+    public IReadOnlyList<KeyValuePair<string, string>> AdditionalAuthorizationParameters { get; }
 }

@@ -87,6 +87,7 @@ internal sealed class BrowserAuthenticationProtocol
             front.Add("prompt", "login");
         }
 
+        AuthenticationRequest.AddLoginParameters(front, profile, options);
         var state = await client.PrepareLoginAsync(front, ct).ConfigureAwait(false);
         receiver.Start(state.State);
         try
