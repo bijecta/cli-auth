@@ -36,9 +36,20 @@ internal static class Run
         catch (StepUpRequiredException stepUp)
         {
             // Not a CliAuthException: the API asked for more, the library did not fail. Say how to satisfy it.
-            var acr = string.Concat(stepUp.Challenge.AcrValues.Select(value => $" --acr {value}"));
+            // The values come from the API, so quote anything a shell would interpret, and never echo the claims request.
+            var acr = string.Concat(stepUp.Challenge.AcrValues.Select(value => $" --acr {ShellQuote(value)}"));
             var maxAge = stepUp.Challenge.MaxAge is { } age ? $" --max-age {(long)age.TotalSeconds}" : "";
             Console.Error.WriteLine($"Run: bijecta-example login{acr}{maxAge}");
+            if (stepUp.Challenge.ClaimsRequest is not null)
+            {
+                Console.Error.WriteLine("The API also requested specific claims; this example's login cannot pass a claims request.");
+            }
+
+            if (Environment.GetEnvironmentVariable(Setup.TokenVariable) is { Length: > 0 })
+            {
+                Console.Error.WriteLine($"{Setup.TokenVariable} is set and takes precedence over the session, so logging in will not help; unset it first.");
+            }
+
             return StepUp;
         }
         catch (CliAuthException error)
@@ -66,4 +77,9 @@ internal static class Run
             };
         }
     }
+
+    private static string ShellQuote(string value) =>
+        value.All(c => char.IsAsciiLetterOrDigit(c) || c is ':' or '.' or '_' or '-' or '/')
+            ? value
+            : "'" + value.Replace("'", "'\\''") + "'";
 }

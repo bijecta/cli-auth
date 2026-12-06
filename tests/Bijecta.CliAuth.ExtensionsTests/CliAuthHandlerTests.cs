@@ -175,6 +175,36 @@ public sealed class CliAuthHandlerTests
     }
 
     [Fact]
+    public async Task StepUpChallengeWithoutRequirementsThrowsEmptyChallenge()
+    {
+        var auth = new FakeAuthenticator();
+        var inner = new ScriptedHandler(Respond(HttpStatusCode.Unauthorized, "Bearer error=\"insufficient_user_authentication\""));
+        using var client = Client(auth, inner);
+
+        var error = await Assert.ThrowsAsync<StepUpRequiredException>(() => client.GetAsync("https://api.example.test/", TestContext.Current.CancellationToken));
+
+        Assert.Empty(error.Challenge.AcrValues);
+        Assert.Empty(auth.Renewals);
+    }
+
+    [Fact]
+    public async Task StepUpChallengeOnResendThrows()
+    {
+        var auth = new FakeAuthenticator();
+        var inner = new ScriptedHandler(
+            Respond(HttpStatusCode.Unauthorized, "Bearer error=\"invalid_token\""),
+            Respond(HttpStatusCode.Unauthorized, "Bearer error=\"insufficient_user_authentication\", acr_values=\"urn:mfa\""));
+        using var client = Client(auth, inner);
+
+        var error = await Assert.ThrowsAsync<StepUpRequiredException>(() => client.GetAsync("https://api.example.test/", TestContext.Current.CancellationToken));
+
+        Assert.Equal(["urn:mfa"], error.Challenge.AcrValues);
+        Assert.Single(auth.Renewals);
+        Assert.Equal(2, inner.SeenAuthorization.Count);
+        Assert.True(inner.Responses[1].Disposed);
+    }
+
+    [Fact]
     public async Task InvalidTokenOnGetRenewsOnceAndResends()
     {
         var auth = new FakeAuthenticator();
@@ -296,7 +326,7 @@ public sealed class CliAuthHandlerTests
     [InlineData(HttpStatusCode.Forbidden, null)]
     [InlineData(HttpStatusCode.InternalServerError, null)]
     [InlineData(HttpStatusCode.Unauthorized, "Bearer error=\"insufficient_scope\", scope=\"a\"")]
-    [InlineData(HttpStatusCode.Unauthorized, "Bearer error=\"insufficient_user_authentication\"")]
+    [InlineData(HttpStatusCode.Unauthorized, "Bearer error=\"insufficient_claims\"")]
     [InlineData(HttpStatusCode.Unauthorized, "Basic realm=\"x\"")]
     [InlineData(HttpStatusCode.Unauthorized, "Bearer error=\"invalid_token")]
     public async Task OtherStatusesPassThrough(HttpStatusCode status, string? challenge)
@@ -357,6 +387,23 @@ public sealed class CliAuthHandlerTests
         Assert.Empty(auth.Renewals);
         Assert.Equal([null], other.Authorizations);
         Assert.Single(allowed.Authorizations);
+    }
+
+    [Fact]
+    public async Task SameOriginRedirectThenUnauthorizedIsReturnedWithoutRenewal()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var server = new TinyServer(line => line.StartsWith("GET /start", StringComparison.Ordinal)
+            ? "HTTP/1.1 302 Found\r\nLocation: /landing\r\nContent-Length: 0\r\n"
+            : "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Bearer error=\"invalid_token\"\r\nContent-Length: 0\r\n");
+        var auth = new FakeAuthenticator();
+        using var client = RedirectingClient(auth, server.Port);
+
+        using var response = await client.GetAsync($"http://127.0.0.1:{server.Port}/start", ct);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Empty(auth.Renewals);
+        Assert.Equal(["Bearer token-a", null], server.Authorizations);
     }
 
     [Fact]

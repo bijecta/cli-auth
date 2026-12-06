@@ -16,9 +16,6 @@ public sealed class StepUpRequiredException : Exception
     /// <summary>The profile whose token the API rejected.</summary>
     public string Profile { get; }
 
-    /// <summary>The requirements to pass to a new login.</summary>
+    /// <summary>The requirements to pass to a new login; empty when the API named none, which still calls for a fresh login.</summary>
     public StepUpChallenge Challenge { get; }
-
-    /// <summary>Formats the type and fixed message only; the claims request is never included.</summary>
-    public override string ToString() => $"{nameof(StepUpRequiredException)}: {Message}";
 }
