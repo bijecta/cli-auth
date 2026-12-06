@@ -6,7 +6,7 @@ namespace Bijecta.CliAuth.Example.Cli.Commands;
 internal static class Run
 {
     // Exit codes: 0 success; 1 other failure or a non-2xx API answer; 2 configuration or request; 3 login needed;
-    // 4 login denied, rejected, or timed out; 5 step-up required; 6 network or protocol; 7 session busy;
+    // 4 login denied, rejected, timed out, or requirement not met; 5 step-up required; 6 network or protocol; 7 session busy;
     // 8 storage; 130 cancelled.
     internal const int StepUp = 5;
 
@@ -20,6 +20,18 @@ internal static class Run
         {
             Console.Error.WriteLine("Cancelled.");
             return 130;
+        }
+        catch (HttpRequestException)
+        {
+            // The API could not be reached or the connection failed; the exception text is not shown.
+            Console.Error.WriteLine("Could not reach the API; check that it is running and that --api is correct.");
+            return 6;
+        }
+        catch (OperationCanceledException)
+        {
+            // Not the user's cancellation (handled above): an HttpClient timeout.
+            Console.Error.WriteLine("The API request timed out.");
+            return 6;
         }
         catch (StepUpRequiredException stepUp)
         {
