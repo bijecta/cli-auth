@@ -40,15 +40,16 @@ HTTP and DI layer, then the first preview.
   branch `milestone-3/platform-stores`). Evidence is under milestone 3 below; PR #18's
   final hosted run is recorded in its merge commit.
 - Done: PR #18 merged (`6f88d9b`); PR #19 (browser test callback wait) merged (`68d1954`).
-- Milestone 4 (login ergonomics) is complete locally, pending hosted CI on its third PR
-  (PR C, `milestone-4/environment-token`) and the merges of PR #20
-  (`milestone-4/accounts-and-transport`) and PR #21 (`milestone-4/browser-check`), which PR C
-  stacks on. Decided 2026-12-06 with the maintainer: one account per profile (hosts use
-  several profiles), `AccessToken` gains a source and an optional expiry (pre-1.0 breaking
-  change), and an environment-variable override reported as its own status kind. The
-  task-by-task plan is internal, in the parent workspace, outside Git.
-- **Next action:** push PR C and wait for its seven hosted checks; merge #20, #21, and PR C
-  in order when the maintainer asks. After they merge, plan milestone 5 (integration layer).
+- Milestone 4 (login ergonomics) is complete locally, pending hosted CI on PR #22
+  (`milestone-4/environment-token`) and the merges of PR #20 (`milestone-4/accounts-and-transport`),
+  PR #21 (`milestone-4/browser-check`), and PR #22, in that order (#22 stacks on the others).
+  Decided 2026-12-06 with the maintainer: one account per profile (hosts use several
+  profiles), `AccessToken` gains a source and an optional expiry (pre-1.0 breaking change),
+  and an environment-variable override reported as its own status kind. The task-by-task
+  plan is internal, in the parent workspace, outside Git. The final-review fixes (proxy
+  user info rejected, doc and smoke tightening) are included in PR #22.
+- **Next action:** wait for PR #22's seven hosted checks; merge #20, #21, and #22 in that
+  order when the maintainer asks. After they merge, plan milestone 5 (integration layer).
 
 ## Rules for every milestone
 
@@ -259,7 +260,7 @@ damaged blob and a foreign master-key GUID ran and passed on both targets, and o
 the no-session-bus probe test ran and passed. PR #18's final hosted run is recorded in
 the merge commit.
 
-### 4. Login ergonomics — complete locally, hosted CI pending on PR C
+### 4. Login ergonomics — complete locally, hosted CI pending on PR #22
 
 Make login behave the way people expect from `gh auth` and `az login`, for laptops, SSH
 sessions, and scripts.
@@ -275,28 +276,23 @@ sessions, and scripts.
   ProtocolTests on `net10.0` and `net11.0`; osx-arm64 AOT smoke red before the sample
   change); hosted CI pending.
 - [x] An environment-variable token override for CI and scripts. The host chooses the
-  variable name, and the library never stores that token. Groundwork done: `AccessToken`
-  gains `Source` (`Stored` or `Environment`) and `ExpiresAtUtc` becomes `DateTimeOffset?`
-  (`null` only for environment tokens, documented as unknown, never valid forever), a
-  deliberate pre-1.0 breaking change; `StoredSession` rejects environment tokens, and Core's
-  stored-token paths read a guarded internal expiry ([core contracts](usage/core-contracts.md)).
-  Verified locally (`Bijecta.CliAuth.slnx` and `Bijecta.CliAuth.IntegrationTests.slnx` build
-  with 0 warnings; the full `Bijecta.CliAuth.slnx` suite passes on `net10.0` and `net11.0`,
-  696 tests, 32 platform skips); hosted CI pending. Token acquisition done:
-  `OidcProfile.AccessTokenEnvironmentVariable` (optional; non-empty, no `=` or NUL; not part
+  variable name, and the library never stores that token. `AccessToken` has a `Source`
+  (`Stored` or `Environment`) and `ExpiresAtUtc` is `DateTimeOffset?` (`null` only for
+  environment tokens, documented as unknown, never valid forever), a deliberate pre-1.0
+  breaking change; `StoredSession` rejects environment tokens, and Core's stored-token paths
+  read a guarded internal expiry ([core contracts](usage/core-contracts.md)).
+  `OidcProfile.AccessTokenEnvironmentVariable` is optional (non-empty, no `=` or NUL; not part
   of the session key). When the variable holds a non-blank value, `GetAccessTokenAsync`
   returns it trimmed as an environment token before any lock, store read, discovery, or
   network call, and never refreshes or stores it; a blank value is ignored, a value with
   inner whitespace or control characters is `InvalidRequest` without echoing it, and login
-  and logout are unaffected. Verified locally (UnitTests 214 on `net10.0` and `net11.0`;
-  both solutions build with 0 warnings; format clean); hosted CI pending. The status kind
-  is done below.
-  Status and listing: `SessionStatusKind.EnvironmentOverride` (expiry, subject, and issuer
-  null) is returned before any lock or store read, so a storage error cannot mask the
+  and logout are unaffected. `SessionStatusKind.EnvironmentOverride` (expiry, subject, and
+  issuer null) is returned before any lock or store read, so a storage error cannot mask the
   override; a malformed value is that profile's `Error` entry in `list`. Recorded in
   [ADR 0009](decisions/0009-silent-refresh.md), "Environment-variable override". Verified
-  locally (UnitTests on `net10.0` and `net11.0`; both solutions build with 0 warnings;
-  format clean); hosted CI pending.
+  locally (`Bijecta.CliAuth.slnx` and `Bijecta.CliAuth.IntegrationTests.slnx` build with 0
+  warnings; the full `Bijecta.CliAuth.slnx` suite passes on `net10.0` and `net11.0`; format
+  clean); hosted CI pending.
 - [x] Token printing for scripts (`gh auth token` style), in the sample: `token --print`
   writes only the raw access token and a newline to stdout; the JSON line (expiry, scopes,
   `source`) goes to stderr, and exit codes are unchanged. Without `--print` the output is
@@ -313,15 +309,17 @@ sessions, and scripts.
   (the token is a secret: pipe it, never pass it on a command line), and the status kind in
   [core contracts](usage/core-contracts.md).
 - [x] Custom `HttpClient` and proxy configuration for login and refresh (corporate proxies).
-  Core part done: `CliAuthenticator` takes an optional `HttpMessageHandler` as its innermost
+  `CliAuthenticator` takes an optional `HttpMessageHandler` as its innermost
   transport for discovery, login, and refresh (remote revocation, still deferred, will use it)
   ([ADR 0001](decisions/0001-protocol-ownership-and-extension-boundaries.md), "Custom
   transport"). Handler exceptions and `null` responses map to `NetworkFailure`; protocol
   tests show the deadline, size bounds, origin checks, and no-redirect policy still apply
   and that Core never disposes the handler. The sample's `--proxy <url>` option (on `demo`,
   `login`, `token`, `logout`; accepted on `status` and `list`) builds a `SocketsHttpHandler`
-  with the proxy, and an invalid URL is `InvalidConfiguration` (exit 2). The AOT smoke
-  checks both a dead proxy on `status` (no network I/O) and `--proxy not-a-url`; usage docs
+  with the proxy, and an invalid URL, or one with user info (credentials), is
+  `InvalidConfiguration` (exit 2). The AOT smoke checks a dead proxy on `status` (no
+  network I/O), `--proxy not-a-url`, and a proxy URL with credentials (exit 2, nothing
+  echoed); usage docs
   in [authenticator composition](usage/authenticator-composition.md), "Custom HTTP
   transport and proxies". Verified locally (ProtocolTests 179 and UnitTests 165 on
   `net10.0` and `net11.0`; osx-arm64 AOT publish and smoke passed, red before the
@@ -336,9 +334,9 @@ Done when: the sample CLI covers these on all three OSes, AOT-published, with
 protected storage.
 
 Evidence: hosted runs so far are PR #20, run 47654512216 on `3877c08`, and PR #21, run
-47654921586 on `913c349`, both 7/7 green. PR C's hosted run is not yet recorded; the
-milestone is done when PR C merges with its seven checks green on all three OSes. Final
-local pass on PR C (macOS, 2026-12-06): locked restore of `Bijecta.CliAuth.slnx` and
+47654921586 on `913c349`, both 7/7 green. PR #22's hosted run is not yet recorded; the
+milestone is done when PR #22 merges with its seven checks green on all three OSes. Final
+local pass on PR #22 (macOS, 2026-12-06): locked restore of `Bijecta.CliAuth.slnx` and
 `Bijecta.CliAuth.IntegrationTests.slnx`; both solutions build in Release with 0 warnings
 and 0 errors; `dotnet test --solution Bijecta.CliAuth.slnx -c Release --no-build` passes on
 `net10.0` and `net11.0` (718 tests each, 686 passed, 32 platform skips, 0 failed); both

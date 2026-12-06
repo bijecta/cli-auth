@@ -59,7 +59,9 @@ SocketsHttpHandler? ProxyHandler(ParseResult parse)
 {
     var value = parse.GetValue(proxy);
     if (value is null) { return null; }
-    if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+    // Secrets are never command-line options: a proxy URL with user info is rejected. A host that needs proxy
+    // authentication sets WebProxy.Credentials from a secure source.
+    if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") || uri.UserInfo.Length != 0)
     {
         throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
     }
@@ -87,7 +89,7 @@ LoginOptions Options(ParseResult parse) => ChooseFlow(parse) switch
         Console.WriteLine($"Waiting for authorization (expires {prompt.ExpiresAtUtc:u})...");
         return Task.CompletedTask;
     }),
-    _ => throw new CliAuthException(AuthErrorCode.InvalidConfiguration)
+    _ => throw new CliAuthException(AuthErrorCode.InvalidConfiguration) // Unreachable: the parser rejects others.
 };
 
 // Explicit selection on both sides: the profiles require the persistence mode and the store declares it. The sample
@@ -104,6 +106,7 @@ LoginOptions Options(ParseResult parse) => ChooseFlow(parse) switch
         "plaintext" => (PersistenceMode.Plaintext, (ITokenStore)new FileTokenStore(directory)),
         _ => throw new CliAuthException(AuthErrorCode.InvalidConfiguration) // Unreachable: the parser rejects others.
     };
+    // The library supports a different environment variable per profile; the sample uses one for all of them.
     var configured = names.Select(name => Profile(parse, name, persistence, environment: true)).ToArray();
     var handler = ProxyHandler(parse);
     try
@@ -299,6 +302,11 @@ static async Task<int> Run(Func<Task<int>> action, CancellationToken cancellatio
         else if (error.ErrorCode is AuthErrorCode.StorageInsecure)
         {
             Console.Error.WriteLine("The storage directory is not private: use a local directory writable only by you (Unix: chmod 700).");
+        }
+        else if (error.ErrorCode is AuthErrorCode.InvalidRequest
+            && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(TokenVariable)))
+        {
+            Console.Error.WriteLine($"{TokenVariable} holds whitespace or control characters inside the token; fix or unset it.");
         }
         return error.ErrorCode switch
         {

@@ -5,6 +5,8 @@
 # writes a key, so they leave nothing in the OS keyring; the script fails if a key or store.json appears.
 # Usage: aot-smoke.sh <path to the bijecta-auth binary>   (scratch space: $RUNNER_TEMP)
 set -euo pipefail
+# A token left in the caller's environment would change every result below.
+unset BIJECTA_SAMPLE_TOKEN
 
 exe=${1:?usage: aot-smoke.sh <binary>}
 scratch=${RUNNER_TEMP:?RUNNER_TEMP must name a scratch directory}
@@ -26,6 +28,12 @@ smoke() {
   cat "$scratch/proxy.err"
   if [ "$proxycode" -ne 2 ]; then echo "status with an invalid proxy exited $proxycode, expected 2" >&2; exit 1; fi
   grep -qF '"errorCode":"InvalidConfiguration"' "$scratch/proxy.err"
+  # Proxy credentials are rejected (exit 2), and the secret is never echoed.
+  set +e; "$exe" status --profile work --proxy http://user:pass@127.0.0.1:9 "${args[@]}" 2> "$scratch/proxy-auth.err"; local authcode=$?; set -e
+  cat "$scratch/proxy-auth.err"
+  if [ "$authcode" -ne 2 ]; then echo "status with proxy credentials exited $authcode, expected 2" >&2; exit 1; fi
+  grep -qF '"errorCode":"InvalidConfiguration"' "$scratch/proxy-auth.err"
+  if grep -qF 'pass' "$scratch/proxy-auth.err"; then echo "The proxy credentials were echoed." >&2; exit 1; fi
   # Token acquisition without a session must fail with ReauthenticationRequired (exit code 3).
   set +e; "$exe" token --profile work "${args[@]}" 2> "$scratch/token.err"; local code=$?; set -e
   cat "$scratch/token.err"
@@ -37,10 +45,10 @@ smoke() {
   if [ "$printcode" -ne 3 ]; then echo "token --print exited $printcode, expected 3" >&2; exit 1; fi
   if [ -n "$out" ]; then echo "token --print wrote to stdout without a session." >&2; exit 1; fi
   # The environment token: token --print writes the trimmed token and a newline to stdout only; the JSON goes to stderr.
-  out=$(BIJECTA_SAMPLE_TOKEN=$'synthetic-env-token\n' "$exe" token --print --profile work "${args[@]}" 2> "$scratch/print.err")
-  out=${out%$'\r'}
+  BIJECTA_SAMPLE_TOKEN=$'synthetic-env-token\n' "$exe" token --print --profile work "${args[@]}" > "$scratch/print.out" 2> "$scratch/print.err"
   cat "$scratch/print.err"
-  if [ "$out" != "synthetic-env-token" ]; then echo "token --print wrote an unexpected stdout." >&2; exit 1; fi
+  printf 'synthetic-env-token\n' > "$scratch/print.expected"
+  if ! cmp -s "$scratch/print.out" "$scratch/print.expected"; then echo "token --print wrote an unexpected stdout." >&2; exit 1; fi
   grep -qF '"source":"Environment"' "$scratch/print.err"
   # Without --print the token is never written.
   out=$(BIJECTA_SAMPLE_TOKEN=synthetic-env-token "$exe" token --profile work "${args[@]}" 2> "$scratch/noprint.err")

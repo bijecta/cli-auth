@@ -289,7 +289,9 @@ var auth = new CliAuthenticator(profiles, store, httpMessageHandler: handler);
 ```
 
 The sample CLI does this for `--proxy <url>` (an absolute `http` or `https` URL; anything
-else is `InvalidConfiguration`).
+else is `InvalidConfiguration`). The sample also rejects a proxy URL that carries user info
+(`http://user:pass@host`): secrets are never command-line options. A host that needs proxy
+authentication sets `WebProxy.Credentials` from a secure source.
 
 - **Lifetime.** The host owns the handler and disposes it after the authenticator is no
   longer used. Core never disposes it.
