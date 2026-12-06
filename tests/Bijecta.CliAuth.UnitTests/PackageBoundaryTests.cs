@@ -29,6 +29,13 @@ public sealed class PackageBoundaryTests
             Assert.Equal(["Bijecta.CliAuth.Core"], references);
         }
 
+        if (package == "Bijecta.CliAuth.Extensions")
+        {
+            // Extensions may add Microsoft.Extensions abstractions only, never another provider or backend package.
+            Assert.All(project.Descendants("PackageReference"), reference =>
+                Assert.StartsWith("Microsoft.Extensions.", reference.Attribute("Include")!.Value, StringComparison.Ordinal));
+        }
+
         Assert.Empty(project.Descendants("FrameworkReference"));
         Assert.DoesNotContain(project.Descendants("PackageReference"), reference =>
             reference.Attribute("Include")!.Value == "System.CommandLine");

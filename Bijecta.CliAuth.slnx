@@ -11,6 +11,7 @@
     <Project Path="src/Bijecta.CliAuth.Storage.Windows/Bijecta.CliAuth.Storage.Windows.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Bijecta.CliAuth.ExtensionsTests/Bijecta.CliAuth.ExtensionsTests.csproj" />
     <Project Path="tests/Bijecta.CliAuth.KeyringTests/Bijecta.CliAuth.KeyringTests.csproj" />
     <Project Path="tests/Bijecta.CliAuth.LockProcess/Bijecta.CliAuth.LockProcess.csproj" />
     <Project Path="tests/Bijecta.CliAuth.ProcessTests/Bijecta.CliAuth.ProcessTests.csproj" />
