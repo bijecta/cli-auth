@@ -1,23 +1,14 @@
 # Architecture
 
 Bijecta.CliAuth is a library for developers adding browser and device authentication
-to their own .NET CLIs. Applications configure their own OAuth 2.0/OIDC provider and
-own the command framework, user interaction, and presentation.
+to their own .NET CLIs. The host CLI configures its own OAuth 2.0/OIDC provider and
+owns the command framework, user interaction, and presentation.
 
-**Current state:** immutable Core contracts, memory storage and locks, session
-coordination, lazy discovery, browser PKCE, device polling, strict loopback reception,
-ID-token validation, and silent refresh are implemented. The plaintext file store
-(`FileTokenStore`) is complete: staged atomic writes, cross-process leases, logout by
-deletion, session listing, and private-location checks, verified on Ubuntu, Windows,
-and macOS. Libraries target `net10.0;net11.0` with C# 15 and stay Native AOT compatible.
-Keycloak, Duende IdentityServer, Auth0, and Microsoft Entra ID have passing provider
-runs (Okta is paused). Protected storage (milestone 3) is complete: the
-platform-neutral encrypted core and the public `DpapiTokenStore`, `KeychainTokenStore`,
-and `SecretServiceTokenStore` are tested against the real keyring on each OS, including
-cross-process races, and the sample uses protected storage by default. Remote
-revocation, HTTP, and DI integration remain future work.
-See the [browser walkthrough](docs/usage/browser-login.md) and the
-[roadmap](docs/ROADMAP.md). Responsibilities below include that planned work.
+This file describes what exists now. Libraries target `net10.0;net11.0` with C# 15 and
+stay Native AOT compatible. Progress, planned work, and verification evidence live in
+the [roadmap](docs/ROADMAP.md); domain terms are defined in the [glossary](GLOSSARY.md).
+Remote revocation is the one described behavior not yet available through the public
+API (see "Sessions, storage, and HTTP").
 
 ## Package boundaries
 
@@ -53,20 +44,22 @@ Protected storage follows [ADR 0011](docs/decisions/0011-protected-storage.md). 
 session is one encrypted file, `<session key>.session`: magic `BCAP`, version `1`, a
 random 12-byte nonce, the AES-256-GCM ciphertext of the session JSON, and a 16-byte tag.
 The associated data binds the format, the key id, and the session key, so a record
-copied to another session or store fails authentication. One random 32-byte key per
-store directory lives in the OS keyring under a random key id named by `store.json`.
-A key is created only under a store-wide lease, and only when `store.json` is missing
-or unreadable or its key is definitively not found. A locked or unreachable keyring
-is `StorageUnavailable` and never creates or replaces a key. Keyring calls run with
-deadlines (10 s; 60 s for macOS reads), so a stuck keyring cannot hold a lease. Logout
-removes records, never the key. Plaintext and protected stores can share a directory
+copied to another session or store fails authentication. One random 32-byte store key
+per store directory is held by the OS key protector under a random key id named by
+`store.json`: the macOS Keychain or the Linux Secret Service (the keyrings), or a
+DPAPI-protected `store.key` file on Windows. A store key is created only under the store
+lease, and only when `store.json` is missing or unreadable or its key is definitively
+not found. A locked or unreachable key protector is `StorageUnavailable` and never
+creates or replaces a key. Key protector calls run with deadlines (10 s; 60 s for macOS
+reads), so a stuck keyring cannot hold a lease. Logout removes records, never the key. Plaintext and protected stores can share a directory
 without reading each other's records. Each store has a static availability probe
 (`ProtectedStoreAvailability`) that hosts use to decide up front. See the
 [protected storage guide](docs/usage/protected-storage.md) for choosing a store, platform
 limits, and recovery.
 
-The application explicitly selects a storage implementation. Core and Extensions
-neither reference nor automatically select platform storage packages. A macOS-only
+The host CLI explicitly selects a store; protected storage is recommended, and there
+is no plaintext fallback when it is unavailable. Core and Extensions neither reference
+nor automatically select platform storage packages. A macOS-only
 consumer can reference Storage.MacOS without bringing in the other backends.
 
 `src/Shared.Storage` contains internal source compiled into each storage assembly.
@@ -82,13 +75,13 @@ same atomicity and coordination contract.
 ## Ownership and extension points
 
 Maintained protocol libraries handle supported protocol operations and validation
-behind internal adapters. Core owns application-facing orchestration and session
-policy. Neither third-party protocol types nor a replaceable protocol engine are
-part of the initial public API.
+behind internal adapters. Core owns orchestration and session policy for the host
+CLI. Neither third-party protocol types nor a replaceable protocol engine are part of
+the initial public API.
 
 Consumers configure issuer, client ID, scopes, selected flow, and supported policy
 options. They can supply storage, a browser launcher, and device-code presentation.
-These extension points adapt the host application without bypassing required
+These extension points adapt the host CLI without bypassing required
 protocol validation. Exact API signatures remain subject to implementation review.
 The selected protocol dependencies are Duende.IdentityModel.OidcClient 7.1.1,
 Duende.IdentityModel 8.1.0, and Microsoft IdentityModel components 8.23.0. These
@@ -106,11 +99,13 @@ selected token store and its matching lock provider. Profile names are ordinal a
 case-sensitive; duplicate names and incompatible persistence policies fail local
 configuration. Session keys isolate the profiles within that store.
 
-Direct construction uses CliAuthenticator with profiles, a store, optional matching
-locks, optional browser/clock, and a bounded lock timeout. ITokenStore.PersistenceMode
+Direct construction uses CliAuthenticator with profiles, a store, an optional matching
+lock provider (which grants session leases), an optional browser, clock, and HTTP
+transport, and a bounded wait for a session lease. ITokenStore.PersistenceMode
 is a read-only, I/O-free declaration checked against every profile. A store exposing
-its own lock provider supplies the canonical locks; a conflicting provider is rejected.
-Other custom stores require an explicit matching provider. DI convenience comes later.
+its own lock provider supplies the canonical one; a conflicting provider is rejected.
+Other custom stores require an explicit matching provider. `AddCliAuth` in Extensions
+composes the same authenticator through DI ([HTTP and DI](docs/usage/http-and-di.md)).
 There is no per-profile backend routing. Instances sharing a store must share its
 coordination domain. See
 [ADR 0004](docs/decisions/0004-authenticator-storage-and-profile-scope.md).
@@ -129,7 +124,7 @@ treated as proof of missing support. Flows never switch automatically.
 
 - Browser login launches the system browser and receives an authorization-code
   response on a temporary loopback listener, using PKCE.
-- Device login delivers the verification URI and user code to the application's
+- Device login delivers the verification URI and user code to the host CLI's
   presentation callback, then polls according to the protocol. The device code
   remains internal; this flow needs no loopback listener or automatic browser launch.
 
@@ -162,7 +157,7 @@ cancellable deadline; the default public adapter currently reports Unsupported.
 
 HTTP integration acquires tokens silently and attaches them only to configured
 destinations. It does not automatically follow redirects or replay requests. The
-application owns command output, exit codes, and any explicit retries. Credentials
+host CLI owns command output, exit codes, and any explicit retries. Credentials
 and protocol secrets must be excluded from normal diagnostics.
 
 ## Samples and verification
@@ -176,16 +171,20 @@ harness runs shared scenarios against Duende IdentityServer, Auth0, and Microsof
 ID ([compatibility table](docs/providers/README.md),
 [ADR 0010](docs/decisions/0010-provider-compatibility.md)). The three-OS solution keeps
 the deterministic tests free of container and browser prerequisites. The sample
-accepts `demo --flow device`; see [device login](docs/usage/device-login.md). Workers
-and token exchange are outside scope.
+accepts `demo --flow device`; see [device login](docs/usage/device-login.md). The
+example, a separate CLI and API pair, shows a host CLI calling a protected API through
+Extensions; its API carries a loopback test issuer, and it is AOT-published and
+smoke-tested on all three OSes. Workers and token exchange are outside scope.
 
-Current automated checks cover package boundaries, configuration, isolation,
-redaction, expiry, coordinator races and faults, signed-token rejection, discovery,
-PKCE, callback abuse, deadlines, bounded transport, refresh, the plaintext store,
-cross-process lease and refresh races, and the protected core (codec, key lifecycle,
-keyring deadlines, and key replacement by another process) against a fake keyring.
-Native keyring, protected cross-process, and HTTP integration tests remain future work;
-compiling a backend project does not establish OS support.
+Automated checks cover package boundaries, configuration, isolation, redaction,
+expiry, coordinator races and faults, signed-token rejection, discovery, PKCE, callback
+abuse, deadlines, bounded transport, refresh, the plaintext store, cross-process lease
+and refresh races, and the protected core (codec, key lifecycle, deadlines, and key
+replacement by another process) against a fake key protector. The three protected
+stores also run the conformance suite and the protected cross-process tests against the
+real key protector on each OS in CI. Extensions tests cover DI composition, the
+token-attaching handler, and step-up challenge parsing, and example tests drive the
+example API. Compiling a backend project does not establish OS support.
 
 ## Decision records
 
