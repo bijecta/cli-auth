@@ -5,7 +5,10 @@ project is going and what "done" means for each milestone. Detailed checklists f
 an active milestone live in their own plan file (as [storage-plan.md](storage-plan.md)
 did for storage); architecture choices live in [ADRs](decisions/).
 
-Last updated: 2026-12-06.
+Last updated: 2026-12-13.
+
+This file is the only place that records progress and verification; README and
+ARCHITECTURE describe the project and link here. Terms follow the [glossary](../GLOSSARY.md).
 
 ## Direction
 
@@ -54,9 +57,23 @@ HTTP and DI layer, then the first preview.
   test runs started together and competed for the providers' fixed loopback callback port (`CallbackRejected`
   before the browser opened). It now runs on net10.0 only; CI still covers both frameworks. The task plan is
   internal, in the parent workspace, outside Git.
-- **Next action:** confirm a green providers run on `main` with the net10.0-only change, record its run id here and
-  the Auth0/Entra results in ADR 0010, then start milestone 6. The Auth0 audience test stays skipped until the
-  maintainer adds `CLIAUTH_AUTH0_AUDIENCE` to the `providers` environment.
+- Fixed locally (2026-12-13, branch `fix/cryptography-advisory`, uncommitted): the nightly providers
+  runs 49141021616, 49007589129, and 48858205886 on `2886934` failed at restore, before any test: NU1903 (warning
+  as error) on `Microsoft.Bcl.Cryptography` 10.0.2 (CVE-2026-128145, GHSA-jhxf-6qff-p2jg), which Microsoft
+  IdentityModel 8.23.0 brings into Core. Core and the example API now reference 10.0.16 directly, and the lock
+  files are refreshed ([ADR 0003](decisions/0003-protocol-dependency-selection.md), "Security pins"). Verified on
+  macOS with SDK 11.0.100: locked restore of both solutions with no audit errors; both solutions build in Release
+  with 0 warnings; `Bijecta.CliAuth.slnx` tests pass on `net11.0` (898: 866 passed, 32 platform skips; `net10.0`
+  not run locally, because no .NET 10 runtime sits beside SDK 11); all six libraries build with
+  `-p:IsAotCompatible=true` with 0 warnings. Hosted CI pending.
+- Done (2026-12-13, branch `fix/cryptography-advisory`, uncommitted): a domain review with the
+  maintainer. Added the [glossary](../GLOSSARY.md); README and ARCHITECTURE no longer carry status; protected
+  storage is described as recommended, not a library default; milestone 6 gains the protected selection package;
+  an opt-in plaintext fallback policy is recorded as an idea only.
+- **Next action:** commit and open the pull request with the advisory fix and the domain review, get the seven
+  required checks green, and after the merge confirm a green providers run on `main`, record its run id here and
+  the Auth0/Entra results in ADR 0010, then start milestone 6 with the protected selection package. The Auth0
+  audience test stays skipped until the maintainer adds `CLIAUTH_AUTH0_AUDIENCE` to the `providers` environment.
 
 ## Rules for every milestone
 
@@ -209,8 +226,9 @@ refresh, and SSO scenarios, with consent denial skipped as declared. One earlier
 
 ### 3. Protected storage — complete
 
-Keep tokens in the OS keyring by default, as `gh` and `az` do. Plaintext files stay an
-explicit, clearly labeled opt-in. A team's security review is unlikely to accept a CLI
+Keep tokens encrypted with a key held by the OS, as `gh` and `az` keep theirs in the
+keyring, and make that the recommended store. Plaintext files stay an explicit, clearly
+labeled opt-in. A team's security review is unlikely to accept a CLI
 that writes refresh tokens to plaintext files, so this comes before the first preview.
 
 Decided in [ADR 0011](decisions/0011-protected-storage.md): encrypted session
@@ -411,8 +429,9 @@ PR C, example:
   token), a step-up challenge on the resend throws, a bare `insufficient_user_authentication` gives an empty
   `StepUpChallenge`, and `StepUpRequiredException.ToString()` keeps the stack trace. Docs corrected to say
   `SocketsHttpHandler` drops `Authorization` on every redirect.
-- [ ] Hosted evidence for PR C: required checks green and a providers workflow run; then the compatibility
-  table's "MFA request" cells change.
+- [x] Required checks green for PR C and merged (#25, `0030fbd`, hosted run 47711586003).
+- [ ] A green providers workflow run on `main` (waiting for the restore advisory fix in Current focus); then the
+  compatibility table's "MFA request" cells change.
 
 Done when: the example CLI calls a protected API with automatic refresh, AOT-published,
 on all three OSes.
@@ -421,6 +440,16 @@ on all three OSes.
 
 Packaging on its own branch, after milestones 3–5.
 
+- First, a protected selection package, `Bijecta.CliAuth.Storage.Protected` (decided
+  2026-12-13): it references the three platform stores and offers
+  `ProtectedTokenStore.ForCurrentPlatform(dir)` and a probe for the current OS, so
+  protected storage is a one-line choice (`UseTokenStore(...)` in DI, or the
+  `CliAuthenticator` constructor). It depends on Core only, with no Extensions
+  dependency. On an OS with no protected store the probe returns `ServiceMissing` and
+  the factory throws `StorageUnavailable`. The library still never picks a store on its
+  own, and there is no plaintext fallback: a headless Linux user over SSH names plaintext
+  explicitly. A macOS-only host can still reference `Storage.MacOS` alone. Record it as
+  a "Platform selection package" section in [ADR 0011](decisions/0011-protected-storage.md).
 - Package metadata, license, security policy, and dependency review.
 - Pack and smoke-test the packages from a clean consumer project (including an AOT
   consumer).
@@ -429,6 +458,8 @@ Packaging on its own branch, after milestones 3–5.
 ### Later: toward 1.0
 
 - The 1.0 gate: API review, stable session-file and key formats, full docs.
+- Simpler profile creation, so teams can integrate the library with less setup
+  (maintainer's plan; design it with a grilling session before implementation).
 - Optional biometric unlock for protected storage.
 - DPoP (RFC 9449) sender-constrained tokens, with the key in protected storage.
 
@@ -439,6 +470,10 @@ Not planned; each needs a reason before it is scheduled.
 - Pushed authorization requests (PAR, RFC 9126) for providers that require them.
 - Resource indicators (RFC 8707): tokens for several APIs from one login.
 - Logging and OpenTelemetry hooks with token redaction.
+- An opt-in "protected, else plaintext" storage policy that the host chooses up front,
+  with each session's status reporting which store it is in. Users on headless Linux
+  over SSH needing the plaintext opt-in is the evidence that would justify it. It
+  would amend ADR 0011; an automatic or silent fallback stays out of scope.
 
 ## Out of scope
 

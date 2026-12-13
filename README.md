@@ -4,15 +4,8 @@ Open-source .NET packages for teams building CLI tools that sign users in throug
 their own OIDC provider, in the spirit of `gh auth login` and `az login`: browser or
 device login, silent refresh, status, and logout.
 
-**Status: early development. Implemented: browser PKCE and device login, lazy
-discovery, ID-token validation, silent refresh, session coordination across threads
-and processes, memory storage, explicitly selected plaintext file storage, and
-protected storage: encrypted session files with the key in Windows DPAPI, the macOS
-login keychain, or the Linux Secret Service. Deterministic protocol tests and hosted
-runs against Keycloak, Duende IdentityServer, Auth0, and Microsoft Entra ID cover both
-flows and refresh; the three protected stores are tested against the real keyring of
-each OS in CI. Not yet done: login ergonomics, HTTP and DI integration, and
-packaging; see the [roadmap](docs/ROADMAP.md).**
+**Status: early development, not yet released. The [roadmap](docs/ROADMAP.md) records
+what is done and what comes next.**
 
 ## Packages
 
@@ -26,8 +19,9 @@ packaging; see the [roadmap](docs/ROADMAP.md).**
 | Bijecta.CliAuth.Extensions | Optional HTTP and DI integration |
 
 Each storage package references Core only; Core and Extensions do not select or
-reference platform storage packages. Developers explicitly choose a backend or
-provide a conforming custom store. There is no plaintext fallback. See [protected
+reference platform storage packages. The host CLI explicitly chooses a store or
+provides a conforming custom one; protected storage is recommended, and there is no
+plaintext fallback. See [protected
 storage](docs/usage/protected-storage.md) for choosing a store, the availability probe,
 and recovery ([ADR 0011](docs/decisions/0011-protected-storage.md)). Shared storage
 internals are source code, not another public package. System.CommandLine is a sample
@@ -110,15 +104,13 @@ out of scope.
 
 ## Roadmap
 
-The [roadmap](docs/ROADMAP.md) lists the ordered milestones. Done: an AOT guard, silent
-refresh, provider compatibility, protected storage, and login ergonomics. The HTTP/DI
-integration layer and the example CLI are in review (milestone 5). Next: a first preview release.
+The [roadmap](docs/ROADMAP.md) lists the ordered milestones and their status. The next
+one is a first preview release.
 
-The first preview is to store tokens in protected storage by default (the sample
-already does); plaintext files stay an explicit opt-in. Workers, client credentials,
-and token exchange are outside scope. Dependency review, final license/author and
-repository metadata, security reporting setup, and release validation remain
-outstanding. Scaffold packages are not release artifacts.
+Protected storage is the recommended store (the sample uses it unless told otherwise),
+and the preview is to make it a one-line choice for every OS. Plaintext files stay an
+explicit opt-in, never a fallback. Workers, client credentials, and token exchange are
+outside scope. Scaffold packages are not release artifacts.
 
 The development workspace may keep its detailed design documents outside this
 repository. They are implementation guidance, not build inputs or package content.
