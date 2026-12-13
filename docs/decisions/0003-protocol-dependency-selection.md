@@ -112,3 +112,19 @@ that was deleted afterwards:
 - Labelled `break` out of nested loops: compiles for net10.0: yes.
 
 Unions and closed classes therefore stay out of the libraries unless the runtime types are polyfilled.
+
+## Amendment: security pins for transitive packages (accepted 2026-12-13)
+
+NuGet audit runs with warnings as errors, so a new advisory on a transitive package stops locked restore in
+every job. When the direct dependency that brings the package in has no fixed release, the project that
+needs it references the patched version directly, with the version in `Directory.Packages.props` and a
+comment naming the advisory. A direct reference in Core also puts the patched minimum into Core's package
+dependencies, which protects consumers, unlike a repository-only pin. Global transitive pinning is not
+enabled, because it would raise unrelated transitive versions in the shipped packages.
+
+- `Microsoft.Bcl.Cryptography` 10.0.16 in Core and in the example API, for CVE-2026-128145
+  (GHSA-jhxf-6qff-p2jg, published 2026-12-10). Microsoft IdentityModel 8.23.0, and 8.25.0 too, depend on
+  the affected 10.0.2. Remove the pin once IdentityModel depends on a fixed version.
+- The same advisory covers the .NET runtime itself (10.0.0–10.0.15 and 11.0.0). The libraries cannot fix
+  that: hosts and users need a patched runtime.
+- The spikes keep their dated lock files as evidence and are not restored by CI.
