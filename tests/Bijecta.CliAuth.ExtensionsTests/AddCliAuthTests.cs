@@ -228,13 +228,47 @@ public sealed class AddCliAuthTests
         "Profiles:work:AdditionalAuthorizationParameters must be a map of names to values.")]
     [InlineData("Profiles:other", "secret", "Profiles:other must be a map of names to values.")]
     [InlineData("Profiles", "secret", "Profiles must be a map of names to values.")]
-    public void ConfigurationMistakeNamesTheOptionWithoutEcho(string key, string value, string message)
+    [InlineData("Profiles:work:Scopes:read", "true", "Profiles:work:Scopes must be a list.")]
+    [InlineData("HostIdd", null, "HostIdd is not a known option.")]
+    [InlineData("Profiles:work:Scopez", null, "Profiles:work:Scopez is not a known option.")]
+    [InlineData("Profiles:work:Foo:bar", "secret", "Profiles:work:Foo is not a known option.")]
+    public void ConfigurationMistakeNamesTheOptionWithoutEcho(string key, string? value, string message)
     {
         var ex = Fails(Valid(key, value));
 
         Assert.Equal(message, ex.Message);
         Assert.Equal(message[..message.IndexOf(' ', StringComparison.Ordinal)], ex.ConfigurationPath);
         AssertNoEcho(ex, value);
+    }
+
+    // Known options and sections without a value are unset, not mistakes.
+    [Theory]
+    [InlineData("HostId")]
+    [InlineData("Profiles")]
+    [InlineData("Profiles:work")]
+    [InlineData("Profiles:work:Scopes")]
+    [InlineData("Profiles:work:Scopes:0")]
+    [InlineData("Profiles:work:CallbackPort")]
+    [InlineData("Profiles:work:AllowLoopbackHttp")]
+    [InlineData("Profiles:work:AdditionalAuthorizationParameters")]
+    [InlineData("Profiles:work:AdditionalAuthorizationParameters:audience")]
+    public void ANullValueIsNotReportedForAnotherMistake(string key)
+    {
+        var values = Valid("Profiles:work:Zzz", "1");
+        values[key] = values.GetValueOrDefault(key);
+
+        var ex = Fails(values);
+
+        Assert.Equal("Profiles:work:Zzz is not a known option.", ex.Message);
+    }
+
+    [Fact]
+    public void ListIndexesMayHaveGaps()
+    {
+        var values = Valid("Profiles:work:Scopes:3", "api.read");
+        values["Profiles:work:Scopes:12"] = "offline_access";
+
+        Assert.Equal(["api.read", "offline_access"], SettingsBinder.Bind(Section(values)).Profiles["work"].Scopes!);
     }
 
     [Theory]

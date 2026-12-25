@@ -35,19 +35,15 @@ internal static class SettingsBinder
     private static CliAuthSettings Strict(IConfiguration section) =>
         section.Get<CliAuthSettings>(options => options.ErrorOnUnknownConfiguration = true) ?? new CliAuthSettings();
 
-    // Binds each entry on its own to find the one at fault.
+    // Binds each entry on its own to find the one at fault. A null value is bound too: an unknown name fails without one,
+    // while a known section or option is then simply unset.
     private static CliAuthException Fault(IConfiguration section)
     {
         foreach (var (key, value) in section.AsEnumerable(makePathsRelative: true))
         {
-            if (value is null)
-            {
-                continue;
-            }
-
             try
             {
-                Strict(new ConfigurationBuilder().AddInMemoryCollection([KeyValuePair.Create(key, (string?)value)])
+                Strict(new ConfigurationBuilder().AddInMemoryCollection([KeyValuePair.Create(key, value)])
                     .Build());
             }
             catch (Exception error)
@@ -115,15 +111,18 @@ internal static class SettingsBinder
         }
     }
 
+    private static bool IsIndex(string key) => key.Length > 0 && key.All(char.IsAsciiDigit);
+
     private static void CheckShape(IConfigurationSection option, string path)
     {
         var isList = ListOptions.Contains(option.Key, StringComparer.OrdinalIgnoreCase);
         var problem = isList ? ConfigurationProblem.NotAList : ConfigurationProblem.NotAMap;
         if (isList || MapOptions.Contains(option.Key, StringComparer.OrdinalIgnoreCase))
         {
-            // An empty JSON list is a blank value, which is fine. Each entry must be a single value.
+            // An empty JSON list is a blank value, which is fine. Each entry must be a single value. A list has only
+            // indexes: the binder would take the value of any other name and drop the name.
             if (!string.IsNullOrWhiteSpace(option.Value) ||
-                option.GetChildren().Any(entry => entry.GetChildren().Any()))
+                option.GetChildren().Any(entry => entry.GetChildren().Any() || (isList && !IsIndex(entry.Key))))
             {
                 throw CliAuthException.InvalidOption(path, problem);
             }
