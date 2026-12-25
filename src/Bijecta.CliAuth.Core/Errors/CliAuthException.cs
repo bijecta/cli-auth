@@ -17,8 +17,9 @@ public sealed class CliAuthException : Exception
     }
 
     // Library-fixed messages only; the public constructor never accepts text.
-    private CliAuthException(string message, AuthErrorCode errorCode) : base(message)
+    private CliAuthException(string message, AuthErrorCode errorCode, string? configurationPath = null) : base(message)
     {
+        ConfigurationPath = configurationPath;
         ErrorCode = errorCode;
         CorrelationId = Guid.NewGuid();
     }
@@ -30,6 +31,10 @@ public sealed class CliAuthException : Exception
 
     internal static CliAuthException MaxAgeNotMet() => new(MaxAgeNotMetMessage, AuthErrorCode.AuthenticationRequirementNotMet);
 
+    // The path is built from option names and safe segments; the problem is a fixed text. Neither holds a configured value.
+    internal static CliAuthException InvalidOption(string path, string problem) =>
+        new($"{path} {problem}", AuthErrorCode.InvalidConfiguration, path);
+
     /// <summary>The host-facing failure category.</summary>
     public AuthErrorCode ErrorCode { get; }
 
@@ -38,6 +43,9 @@ public sealed class CliAuthException : Exception
 
     /// <summary>An allowlisted standard provider code; unknown input is discarded.</summary>
     public string? ProviderErrorCode { get; }
+
+    /// <summary>The path of the invalid configuration option, never its value; null for every other error.</summary>
+    public string? ConfigurationPath { get; }
 
     /// <summary>Safe guidance; the library never starts an automatic retry from this value.</summary>
     public string RetryGuidance => ErrorCode switch
