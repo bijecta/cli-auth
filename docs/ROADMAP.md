@@ -5,7 +5,7 @@ project is going and what "done" means for each milestone. Detailed checklists f
 an active milestone live in their own plan file (as [storage-plan.md](storage-plan.md)
 did for storage); architecture choices live in [ADRs](decisions/).
 
-Last updated: 2026-12-13.
+Last updated: 2026-12-25.
 
 This file is the only place that records progress and verification; README and
 ARCHITECTURE describe the project and link here. Terms follow the [glossary](../GLOSSARY.md).
@@ -25,55 +25,24 @@ HTTP and DI layer, then the first preview.
 - Done: Core contracts, browser PKCE and device login, session coordination, memory
   storage, plaintext file storage with cross-process leases, logout, session listing,
   and private-location checks ([storage plan](storage-plan.md), ADRs 0004–0008).
-- Done: milestone 0 (AOT guard, PR #5) and milestone 1 (silent refresh, PR #7,
-  [ADR 0009](decisions/0009-silent-refresh.md)).
-- Done: milestone 2 (provider compatibility) for Keycloak, Duende IdentityServer, Auth0
-  (PR #10), and Microsoft Entra ID (PR #12, merged as `8f76f5b`; hosted runs 42305996399
-  and 42306759178). The providers workflow runs nightly and on push to main, requiring
-  `Auth0,Entra`. Okta is paused and no longer blocks later milestones. Google and GitHub
-  are dropped ([ADR 0010](decisions/0010-provider-compatibility.md) section 5).
-- Done: re-plan (PR #14, branch `roadmap/keyring-first`): roadmap reordered, Google and
-  GitHub removed from the compatibility tables, ADR 0010 section 5, and OS-independent CI
-  steps on Linux only. The unpushed Google branch `milestone-2/phase-5-google` is
-  abandoned, not merged; its uncommitted test code and guide are in a local stash.
-- Done: milestone 3 (protected storage, [ADR 0011](decisions/0011-protected-storage.md)
-  and the toolchain amendment to [ADR 0003](decisions/0003-protocol-dependency-selection.md)):
-  the toolchain step (PR #16, `deb747d`), the protected core (PR #17, `16eb3d0`), and the
-  platform stores, protected cross-process tests, sample, AOT smoke, and docs (PR #18,
-  branch `milestone-3/platform-stores`). Evidence is under milestone 3 below; PR #18's
-  final hosted run is recorded in its merge commit.
-- Done: PR #18 merged (`6f88d9b`); PR #19 (browser test callback wait) merged (`68d1954`).
-- Done: milestone 4 (login ergonomics) is complete and merged: PR #20
-  (`milestone-4/accounts-and-transport`, hosted run 47654512216), PR #21
-  (`milestone-4/browser-check`, run 47661009739), and PR #22 (`milestone-4/environment-token`, run
-  47661460620), all seven checks green; `main` is at `e35c596`. Decided 2026-12-06 with the
-  maintainer: one account per profile, `AccessToken` gains a source and an optional expiry
-  (pre-1.0 breaking change), and an environment-variable override reported as its own status kind.
-- Milestone 5 (integration layer): PR A, Core (#23, `f9a1a01`, hosted run 47682747487), and PR B, Extensions
-  (#24, `e61bb9d`, hosted run 47688235644 on the pull request and 47689445847 on `main`), are merged. PR C
-  (`milestone-5/example`: example API and CLI, example smoke in CI, the provider checks for `acr`, `audience`, and
-  claims requests, and the fixes from the final milestone review) is merged too (#25, `0030fbd`, hosted run
-  47711586003). The providers workflow on `main` has failed since the milestone 4 merges: its net10.0 and net11.0
-  test runs started together and competed for the providers' fixed loopback callback port (`CallbackRejected`
-  before the browser opened). It now runs on net10.0 only; CI still covers both frameworks. The task plan is
-  internal, in the parent workspace, outside Git.
-- Fixed locally (2026-12-13, branch `fix/cryptography-advisory`, uncommitted): the nightly providers
-  runs 49141021616, 49007589129, and 48858205886 on `2886934` failed at restore, before any test: NU1903 (warning
-  as error) on `Microsoft.Bcl.Cryptography` 10.0.2 (CVE-2026-128145, GHSA-jhxf-6qff-p2jg), which Microsoft
-  IdentityModel 8.23.0 brings into Core. Core and the example API now reference 10.0.16 directly, and the lock
-  files are refreshed ([ADR 0003](decisions/0003-protocol-dependency-selection.md), "Security pins"). Verified on
-  macOS with SDK 11.0.100: locked restore of both solutions with no audit errors; both solutions build in Release
-  with 0 warnings; `Bijecta.CliAuth.slnx` tests pass on `net11.0` (898: 866 passed, 32 platform skips; `net10.0`
-  not run locally, because no .NET 10 runtime sits beside SDK 11); all six libraries build with
-  `-p:IsAotCompatible=true` with 0 warnings. Hosted CI pending.
-- Done (2026-12-13, branch `fix/cryptography-advisory`, uncommitted): a domain review with the
-  maintainer. Added the [glossary](../GLOSSARY.md); README and ARCHITECTURE no longer carry status; protected
-  storage is described as recommended, not a library default; milestone 6 gains the protected selection package;
-  an opt-in plaintext fallback policy is recorded as an idea only.
-- **Next action:** commit and open the pull request with the advisory fix and the domain review, get the seven
-  required checks green, and after the merge confirm a green providers run on `main`, record its run id here and
-  the Auth0/Entra results in ADR 0010, then start milestone 6 with the protected selection package. The Auth0
-  audience test stays skipped until the maintainer adds `CLIAUTH_AUTH0_AUDIENCE` to the `providers` environment.
+- Done: milestones 0–4: AOT guard, silent refresh, provider compatibility (Okta
+  paused), protected storage, and login ergonomics.
+- Done: milestone 5 (integration layer) is merged. The restore advisory fix, the
+  glossary, and a domain review followed (PR #27).
+- Still open: record the results of the providers workflow, which is green on `main`
+  (see the badge in the [README](../README.md)), in
+  [ADR 0010](decisions/0010-provider-compatibility.md) and the compatibility table's
+  "MFA request" cells. The Auth0 audience test is skipped until
+  `CLIAUTH_AUTH0_AUDIENCE` is set in the `providers` environment.
+- Done (milestone 6, first part of Profile definition): Profile names ignore case,
+  and the Session key no longer covers callback settings or the expiry margin
+  ([ADR 0004](decisions/0004-authenticator-storage-and-profile-scope.md)). Sessions
+  from earlier development builds need one new login.
+  Verified on macOS with `net11.0`: the full solution's tests pass, the build has no
+  warnings, and AOT analysis is clean for all libraries. CI covers `net10.0` and the
+  other operating systems.
+- **Next action:** one Profile definition: one settings type for code and config,
+  `HostId` in place of `ApplicationId`, and errors that name the option.
 
 ## Rules for every milestone
 
@@ -430,17 +399,22 @@ PR C, example:
   `StepUpChallenge`, and `StepUpRequiredException.ToString()` keeps the stack trace. Docs corrected to say
   `SocketsHttpHandler` drops `Authorization` on every redirect.
 - [x] Required checks green for PR C and merged (#25, `0030fbd`, hosted run 47711586003).
-- [ ] A green providers workflow run on `main` (waiting for the restore advisory fix in Current focus); then the
-  compatibility table's "MFA request" cells change.
+- [x] A green providers workflow run on `main`.
+- [ ] Update the compatibility table's "MFA request" cells from it.
 
 Done when: the example CLI calls a protected API with automatic refresh, AOT-published,
 on all three OSes.
 
 ### 6. First preview release
 
-Packaging on its own branch, after milestones 3–5.
+Packaging on its own branch, after milestones 3–5. In this order:
 
-- First, a protected selection package, `Bijecta.CliAuth.Storage.Protected` (decided
+- Profile definition. Done: Profile names ignore case, and tuning a
+  Profile keeps its Session. Next: one settings type for code and config, `HostId` in
+  place of `ApplicationId`, errors that name the option, and an optional Profile name.
+- Key protector rules: write the deadlines, buffer copies, and zeroing of late keys
+  once, behind the key protector interface, instead of in each platform store.
+- A protected selection package, `Bijecta.CliAuth.Storage.Protected` (decided
   2026-12-13): it references the three platform stores and offers
   `ProtectedTokenStore.ForCurrentPlatform(dir)` and a probe for the current OS, so
   protected storage is a one-line choice (`UseTokenStore(...)` in DI, or the
@@ -458,8 +432,12 @@ Packaging on its own branch, after milestones 3–5.
 ### Later: toward 1.0
 
 - The 1.0 gate: API review, stable session-file and key formats, full docs.
-- Simpler profile creation, so teams can integrate the library with less setup
-  (maintainer's plan; design it with a grilling session before implementation).
+- Split Session access from Session policy in the coordinator, which repeats Store
+  error mapping and Profile binding checks.
+- One provider module per Profile, so browser login and refresh share discovery and
+  signing keys.
+- Decide what a 401 means in one place in the HTTP handler, and settle whether
+  `localhost` counts as loopback there (Core accepts only IP addresses).
 - Optional biometric unlock for protected storage.
 - DPoP (RFC 9449) sender-constrained tokens, with the key in protected storage.
 

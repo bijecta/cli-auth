@@ -19,8 +19,9 @@ before a concrete consumer requirement exists.
 
 An authenticator supports multiple immutable named profiles and uses one explicitly
 supplied token store with its matching session-lock provider for all of them.
-Resolve profile names with ordinal, case-sensitive comparison and reject duplicate
-names during local configuration. Session keys isolate records within the store.
+Resolve profile names ignoring case and reject duplicate names during local
+configuration (see "Session identity and Profile names" below). Session keys isolate
+records within the store.
 
 All profiles must require the persistence policy supported by the selected storage
 setup. Reject incompatible combinations as InvalidConfiguration rather than
@@ -84,6 +85,47 @@ status and logout, which must say which account they mean. The common cases are
 already covered by profiles. This stays additive before 1.0 if users ask.
 
 Subscriptions and tenants (`az account set`) are host logic. Core never models them.
+
+## Session identity and Profile names (2026-12-25)
+
+A Session key says whose Session a record is and what it may trust. It covers:
+
+- the application ID;
+- the Profile name in lowercase;
+- the issuer as written;
+- the client ID;
+- the scopes;
+- the persistence policy;
+- the loopback HTTP flag;
+- the allowed endpoint origins;
+- two fixed validation constants: the accepted ID token algorithms and the clock skew.
+
+The issuer's own origin is always trusted, so listing it as an allowed endpoint origin does not change the key.
+
+The callback address, port, and path and the expiry margin were part of the key and
+have left it. They tune behaviour, so changing one must not cost the User a new
+Login. The refresh-ahead margin is not part of it either.
+
+Profile names now ignore case. This changes the earlier rule of ordinal,
+case-sensitive comparison. The lowercase name is used for lookup, duplicate
+detection, sorting, and the Session key. Names are reported as the Host spelled
+them. Two names that differ only in case, such as `work` and `Work`, fail as
+`InvalidConfiguration`. `ListSessionsAsync` is sorted by name, ignoring case.
+
+Names are compared by their invariant lowercase form. Prefer ASCII names: a few
+letters outside ASCII, such as the Greek final sigma, do not match their uppercase
+form.
+
+A test pins Session keys to values computed outside the code, so that a change to
+the derivation cannot go unnoticed.
+
+The key labels are now `v2`. A Session stored by an earlier development build needs
+one new Login. Its old record stays in the Store. To remove it, log out with the
+old build first, or delete its file from the storage directory: `<session key>.json`
+for plaintext storage, `<session key>.session` for protected storage. Old and new
+files look alike, and deleting them all costs one new Login per Profile. Keep
+`store.json` and, on Windows, `store.key`: protected Sessions cannot be read without
+them. Nothing has been released to NuGet.
 
 ## Related subsequent decision
 

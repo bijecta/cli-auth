@@ -23,18 +23,24 @@ public sealed class AuthenticatorCompositionTests
     }
 
     [Fact]
-    public async Task SnapshotSurvivesCallerCollectionChangesAndNamesAreOrdinal()
+    public async Task SnapshotSurvivesCallerCollectionChangesAndNamesIgnoreCase()
     {
-        var store = new MemoryTokenStore();
-        var profiles = new List<OidcProfile> { Profile("work"), Profile("Work") };
-        var auth = new CliAuthenticator(profiles, store);
+        var profiles = new List<OidcProfile> { Profile("Work") };
+        var auth = new CliAuthenticator(profiles, new MemoryTokenStore());
         profiles.Clear();
         var ct = TestContext.Current.CancellationToken;
         Assert.Equal(SessionStatusKind.None, (await auth.GetStatusAsync("work", ct)).Kind);
-        Assert.Equal(SessionStatusKind.None, (await auth.GetStatusAsync("Work", ct)).Kind);
-        var error = await Assert.ThrowsAsync<CliAuthException>(() => auth.GetStatusAsync("WORK", ct));
-        Assert.Equal(AuthErrorCode.InvalidConfiguration, error.ErrorCode);
+        Assert.Equal(SessionStatusKind.None, (await auth.GetStatusAsync("WORK", ct)).Kind);
+        Assert.Equal("Work", Assert.Single(await auth.ListSessionsAsync(ct)).ProfileName);
     }
+
+    [Fact]
+    public void NamesThatDifferOnlyInCaseAreDuplicates() =>
+        AssertConfiguration(() => new CliAuthenticator([Profile("work"), Profile("Work")], new MemoryTokenStore()));
+
+    [Fact]
+    public void NamesAreComparedByTheirLowercaseForm() =>
+        _ = new CliAuthenticator([Profile("\u03C2"), Profile("\u03C3")], new MemoryTokenStore());
 
     [Fact]
     public void RejectsDuplicateProfilesMissingLocksAndForeignIntrinsicLocks()

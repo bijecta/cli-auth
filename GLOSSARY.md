@@ -12,7 +12,7 @@ _Avoid_: Application, app, consumer
 The person who logs in through the Host.
 
 **Profile**:
-One named provider configuration in the Host (issuer, client, scopes, login flow), holding at most one account.
+One named provider configuration in the Host (issuer, client, scopes, login flow), holding at most one account. Its name ignores case.
 _Avoid_: Account, connection
 
 ## Login

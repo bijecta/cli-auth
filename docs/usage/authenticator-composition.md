@@ -61,7 +61,10 @@ MemoryTokenStore and FileTokenStore do. If that intrinsic provider exists, a con
 provider is rejected. Other custom stores must receive an explicit matching lock
 provider. Instances sharing a backend must share its coordination domain.
 
-Profiles are copied into an ordinal, case-sensitive registry. Duplicate names,
+Profiles are copied into a registry that ignores the case of names, so `work` and
+`Work` are duplicates. Names are compared by their invariant lowercase form. Prefer
+ASCII names: a few letters outside ASCII, such as the Greek final sigma, do not match
+their uppercase form. Names are reported as the host spelled them. Duplicate names,
 an empty registry, missing dependencies, invalid lock timeouts, and persistence
 mismatches fail as InvalidConfiguration during construction. No discovery, store
 read/write, browser operation, or clock read occurs in the constructor. The default

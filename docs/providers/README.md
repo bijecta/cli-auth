@@ -8,6 +8,8 @@ section 5).
 
 ## Compatibility
 
+[![Providers](https://github.com/bijecta/cli-auth/actions/workflows/providers.yml/badge.svg?branch=main)](https://github.com/bijecta/cli-auth/actions/workflows/providers.yml)
+
 | Provider | Browser PKCE | Device | Refresh | Rotation | Revocation advertised | MFA request | Guide |
 |---|---|---|---|---|---|---|---|
 | Keycloak | ✅ | ✅ | ✅ | Strict ✅ | Yes | not tested | [Keycloak](keycloak.md) |

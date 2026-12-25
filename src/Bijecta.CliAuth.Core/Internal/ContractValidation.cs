@@ -27,6 +27,9 @@ internal static class ContractValidation
         return value;
     }
 
+    // Profile names ignore case; lowercase once and compare ordinally everywhere.
+    internal static string CanonicalProfileName(string name) => name.ToLowerInvariant();
+
     // A host-chosen variable name; null disables the override. '=' and NUL cannot appear in any variable name.
     internal static string? EnvironmentVariableName(string? name)
     {

@@ -20,28 +20,32 @@ public sealed record SessionKey
     /// <summary>The lowercase hexadecimal key; this is not encryption.</summary>
     public string Value { get; }
 
-    /// <summary>Creates a stable key using length-prefixed UTF-8 fields and exact issuer spelling.</summary>
+    /// <summary>
+    /// Creates a stable key using length-prefixed UTF-8 fields. The issuer keeps its exact spelling and the profile name
+    /// ignores case. Callback settings and the expiry and refresh-ahead margins are not part of the key, and neither is
+    /// the issuer's own origin when listed as an allowed endpoint origin.
+    /// </summary>
     public static SessionKey ForProfile(OidcProfile profile)
     {
         ArgumentNullException.ThrowIfNull(profile);
         var policyFields = new List<string>
         {
-            "Bijecta.CliAuth.Policy/v1", profile.Callback.Address,
-            profile.Callback.Port.ToString(System.Globalization.CultureInfo.InvariantCulture), profile.Callback.Path,
-            profile.AllowLoopbackHttp ? "allow-loopback-http" : "https-only",
-            profile.ExpiryMargin.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "Bijecta.CliAuth.Policy/v2", profile.AllowLoopbackHttp ? "allow-loopback-http" : "https-only",
             profile.Persistence.ToString(), "id-token-algorithms:RS256,ES256", "validation-skew-seconds:60"
         };
-        policyFields.AddRange(profile.AllowedEndpointOrigins.Select(origin => origin.GetLeftPart(UriPartial.Authority)));
+        // The issuer's origin is always trusted, so listing it changes nothing.
+        var issuerOrigin = profile.Issuer.GetLeftPart(UriPartial.Authority);
+        policyFields.AddRange(profile.AllowedEndpointOrigins.Select(origin => origin.GetLeftPart(UriPartial.Authority))
+            .Where(origin => !string.Equals(origin, issuerOrigin, StringComparison.Ordinal)));
         var policy = Hash(policyFields);
         var fields = new List<string>
         {
-            "Bijecta.CliAuth.Session/v1", profile.ApplicationId, profile.ProfileName,
-            profile.Issuer.OriginalString, profile.ClientId
+            "Bijecta.CliAuth.Session/v2", profile.ApplicationId, profile.CanonicalName,
+            profile.Issuer.OriginalString, profile.ClientId,
+            // An explicit scope count keeps the boundary before the policy unambiguous.
+            profile.Scopes.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)
         };
         fields.AddRange(profile.Scopes);
-        // Include an explicit scope count to keep the boundary before policy unambiguous.
-        fields.Insert(5, profile.Scopes.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
         fields.Add(policy);
         return new SessionKey(Hash(fields));
     }

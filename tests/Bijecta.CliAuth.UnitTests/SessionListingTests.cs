@@ -8,10 +8,10 @@ public sealed class SessionListingTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task ListsEveryConfiguredProfileInConfigurationOrder()
+    public async Task ListsEveryConfiguredProfileSortedByName()
     {
         var store = new Store();
-        OidcProfile[] profiles = [Profile("zeta"), Profile("alpha"), Profile("middle")];
+        OidcProfile[] profiles = [Profile("Zeta"), Profile("alpha"), Profile("middle")];
         await store.Inner.WriteAsync(SessionKey.ForProfile(profiles[0]), Session(profiles[0]), Ct);
         await store.Inner.WriteAsync(SessionKey.ForProfile(profiles[2]),
             new StoredSession(0, Guid.NewGuid(), SessionLifecycleState.ReauthenticationRequired), Ct);
@@ -19,12 +19,12 @@ public sealed class SessionListingTests
 
         var entries = await auth.ListSessionsAsync(Ct);
 
-        Assert.Equal(["zeta", "alpha", "middle"], entries.Select(entry => entry.ProfileName));
+        Assert.Equal(["alpha", "middle", "Zeta"], entries.Select(entry => entry.ProfileName));
         Assert.All(entries, entry => Assert.Null(entry.Error));
-        Assert.Equal(SessionStatusKind.Available, entries[0].Status!.Kind);
-        Assert.Equal("synthetic-cached-subject", entries[0].Status!.Subject);
-        Assert.Equal(SessionStatusKind.None, entries[1].Status!.Kind);
-        Assert.Equal(SessionStatusKind.ReauthenticationRequired, entries[2].Status!.Kind);
+        Assert.Equal(SessionStatusKind.None, entries[0].Status!.Kind);
+        Assert.Equal(SessionStatusKind.ReauthenticationRequired, entries[1].Status!.Kind);
+        Assert.Equal(SessionStatusKind.Available, entries[2].Status!.Kind);
+        Assert.Equal("synthetic-cached-subject", entries[2].Status!.Subject);
         Assert.Equal(0, store.Writes);
     }
 
@@ -45,9 +45,9 @@ public sealed class SessionListingTests
 
         var entries = await auth.ListSessionsAsync(Ct);
 
-        Assert.Equal(AuthErrorCode.StorageCorrupt, entries[0].Error);
-        Assert.Null(entries[0].Status);
-        Assert.Equal(AuthErrorCode.SessionBusy, entries[1].Error);
+        Assert.Equal(AuthErrorCode.SessionBusy, entries[0].Error);
+        Assert.Equal(AuthErrorCode.StorageCorrupt, entries[1].Error);
+        Assert.Null(entries[1].Status);
         Assert.Equal(SessionStatusKind.Available, entries[2].Status!.Kind);
     }
 

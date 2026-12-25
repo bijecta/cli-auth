@@ -15,6 +15,7 @@ public sealed class OidcProfile
     {
         ApplicationId = ContractValidation.Identifier(applicationId);
         ProfileName = ContractValidation.Identifier(profileName);
+        CanonicalName = ContractValidation.CanonicalProfileName(ProfileName);
         Issuer = ContractValidation.Issuer(issuer, allowLoopbackHttp);
         ClientId = ContractValidation.Identifier(clientId);
         if (!Enum.IsDefined(persistence))
@@ -59,8 +60,9 @@ public sealed class OidcProfile
 
     /// <summary>The application's non-secret storage namespace.</summary>
     public string ApplicationId { get; }
-    /// <summary>The case-sensitive name used by facade operations.</summary>
+    /// <summary>The name used by facade operations, spelled as configured; case is ignored when matching.</summary>
     public string ProfileName { get; }
+    internal string CanonicalName { get; }
     /// <summary>The exact configured issuer; OriginalString preserves its identity spelling.</summary>
     public Uri Issuer { get; }
     /// <summary>The native public client's identifier; no client secret is accepted.</summary>

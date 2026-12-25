@@ -57,9 +57,9 @@ public sealed class PlaintextFileCoordinatorTests
         OidcProfile[] profiles = [Plaintext("work"), Plaintext("personal")];
         await Run(location, profiles).LoginAsync("personal", new LoginOptions(), Ct);
         var entries = await Run(location, profiles).ListSessionsAsync(Ct);
-        Assert.Equal(["work", "personal"], entries.Select(entry => entry.ProfileName));
-        Assert.Equal(SessionStatusKind.None, entries[0].Status!.Kind);
-        Assert.Equal(SessionStatusKind.Available, entries[1].Status!.Kind);
+        Assert.Equal(["personal", "work"], entries.Select(entry => entry.ProfileName));
+        Assert.Equal(SessionStatusKind.Available, entries[0].Status!.Kind);
+        Assert.Equal(SessionStatusKind.None, entries[1].Status!.Kind);
     }
 
     [Fact]
