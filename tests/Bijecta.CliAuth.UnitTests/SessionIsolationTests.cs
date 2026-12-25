@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bijecta.CliAuth.Core;
 
 namespace Bijecta.CliAuth.UnitTests;
@@ -49,6 +50,23 @@ public sealed class SessionIsolationTests
                 origins: [new("https://b.example.test:8443"), new("https://a.example.test")])).Value);
         Assert.Equal("3529df9764660826d5d28ec8c58f8bc0b6304ad700505aeab42286db0b36e6b9",
             SessionKey.ForProfile(CoreTestData.Profile(name: "ÉQUIPE", persistence: PersistenceMode.Protected)).Value);
+    }
+
+    [Fact]
+    public void KeyDoesNotDependOnTheCurrentCulture()
+    {
+        var culture = CultureInfo.CurrentCulture;
+        try
+        {
+            // Turkish lowercases "I" to a dotless "ı".
+            CultureInfo.CurrentCulture = new CultureInfo("tr-TR");
+            Assert.Equal("3529df9764660826d5d28ec8c58f8bc0b6304ad700505aeab42286db0b36e6b9",
+                SessionKey.ForProfile(CoreTestData.Profile(name: "ÉQUIPE", persistence: PersistenceMode.Protected)).Value);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
     }
 
     [Fact]

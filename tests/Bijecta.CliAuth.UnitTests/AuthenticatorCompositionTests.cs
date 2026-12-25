@@ -39,6 +39,10 @@ public sealed class AuthenticatorCompositionTests
         AssertConfiguration(() => new CliAuthenticator([Profile("work"), Profile("Work")], new MemoryTokenStore()));
 
     [Fact]
+    public void NamesAreComparedByTheirLowercaseForm() =>
+        _ = new CliAuthenticator([Profile("\u03C2"), Profile("\u03C3")], new MemoryTokenStore());
+
+    [Fact]
     public void RejectsDuplicateProfilesMissingLocksAndForeignIntrinsicLocks()
     {
         var memory = new MemoryTokenStore();
