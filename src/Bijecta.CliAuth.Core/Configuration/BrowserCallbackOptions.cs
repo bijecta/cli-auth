@@ -6,16 +6,8 @@ public sealed class BrowserCallbackOptions
     /// <summary>Creates callback settings; port zero requests an OS-assigned port.</summary>
     public BrowserCallbackOptions(int port = 0, string path = "/callback/")
     {
-        if (port is < 0 or > 65535 || string.IsNullOrWhiteSpace(path) ||
-            !path.StartsWith('/') || !path.EndsWith('/') || path.Contains("//", StringComparison.Ordinal) ||
-            path.Contains('\\') || path.Contains('%') || path.Contains('?') || path.Contains('#') ||
-            path.Any(c => !(char.IsAsciiLetterOrDigit(c) || "/-._~!$&'()*+,;=:@".Contains(c))) || path.Split('/').Any(segment => segment is "." or ".."))
-        {
-            throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
-        }
-
-        Port = port;
-        Path = path;
+        Port = ContractValidation.CallbackPort(port);
+        Path = ContractValidation.CallbackPath(path);
     }
 
     /// <summary>The only supported listener address for the initial browser flow.</summary>

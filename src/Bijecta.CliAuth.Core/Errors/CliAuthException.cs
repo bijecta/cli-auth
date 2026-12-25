@@ -31,6 +31,9 @@ public sealed class CliAuthException : Exception
 
     internal static CliAuthException MaxAgeNotMet() => new(MaxAgeNotMetMessage, AuthErrorCode.AuthenticationRequirementNotMet);
 
+    internal static CliAuthException PersistenceNotProvided() =>
+        new("The token store does not provide the required persistence.", AuthErrorCode.InvalidConfiguration);
+
     // The path is built from option names and safe segments; the problem is a fixed text. Neither holds a configured value.
     internal static CliAuthException InvalidOption(string path, string problem) =>
         new($"{path} {problem}", AuthErrorCode.InvalidConfiguration, path);

@@ -48,7 +48,7 @@ public sealed class AuthenticatorCompositionTests
         var memory = new MemoryTokenStore();
         AssertConfiguration(() => new CliAuthenticator([Profile(), Profile()], memory));
         AssertConfiguration(() => new CliAuthenticator([], memory));
-        AssertConfiguration(() => new CliAuthenticator(null!, memory));
+        AssertConfiguration(() => new CliAuthenticator((IEnumerable<OidcProfile>)null!, memory));
         AssertConfiguration(() => new CliAuthenticator([Profile()], null!));
         AssertConfiguration(() => new CliAuthenticator([null!], memory));
         AssertConfiguration(() => new CliAuthenticator([Profile()], new Store()));

@@ -43,9 +43,15 @@ internal sealed class SessionCoordinator
         var registrations = new Dictionary<string, Registration>(StringComparer.Ordinal);
         foreach (var profile in profiles)
         {
-            var registration = profile is null ? null : new Registration(profile);
-            if (registration is null || profile!.Persistence != persistenceMode ||
-                !registrations.TryAdd(profile.CanonicalName, registration))
+            if (profile is null)
+            {
+                throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
+            }
+            if (profile.Persistence != persistenceMode)
+            {
+                throw CliAuthException.PersistenceNotProvided();
+            }
+            if (!registrations.TryAdd(profile.CanonicalName, new Registration(profile)))
             {
                 throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
             }

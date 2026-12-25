@@ -23,17 +23,8 @@ public sealed class OidcProfile
             throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
         }
 
-        ExpiryMargin = expiryMargin ?? TimeSpan.FromSeconds(60);
-        if (ExpiryMargin < TimeSpan.Zero || ExpiryMargin > TimeSpan.FromSeconds(300))
-        {
-            throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
-        }
-
-        RefreshAhead = refreshAhead ?? TimeSpan.FromMinutes(5);
-        if (RefreshAhead < ExpiryMargin || RefreshAhead > TimeSpan.FromMinutes(30))
-        {
-            throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
-        }
+        ExpiryMargin = ContractValidation.ExpiryMargin(expiryMargin);
+        RefreshAhead = ContractValidation.RefreshAhead(refreshAhead, ExpiryMargin);
 
         Scopes = ContractValidation.Scopes(scopes, includeOpenId: true);
         Persistence = persistence;
@@ -42,11 +33,7 @@ public sealed class OidcProfile
         var origins = new SortedDictionary<string, Uri>(StringComparer.Ordinal);
         foreach (var origin in allowedEndpointOrigins ?? [])
         {
-            ContractValidation.Issuer(origin, allowLoopbackHttp);
-            if (origin.AbsolutePath != "/")
-            {
-                throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
-            }
+            ContractValidation.Origin(origin, allowLoopbackHttp);
             var canonical = origin.GetLeftPart(UriPartial.Authority);
             origins[canonical] = new Uri(canonical);
         }
@@ -86,7 +73,7 @@ public sealed class OidcProfile
     /// </summary>
     public TimeSpan RefreshAhead { get; }
     /// <summary>
-    /// An optional host-named environment variable (non-empty, without <c>=</c> or NUL; <see langword="null"/> disables
+    /// An optional host-named environment variable (non-empty, without <c>=</c> or control characters; <see langword="null"/> disables
     /// the override). When it holds a non-blank value, token acquisition returns that value, with surrounding
     /// whitespace trimmed, as an <see cref="AccessTokenSource.Environment"/> token without reading storage, taking
     /// locks, or using the network; the stored session is left untouched. A blank value is ignored. Login and logout

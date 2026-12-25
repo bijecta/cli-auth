@@ -30,10 +30,10 @@ internal static class ContractValidation
     // Profile names ignore case; lowercase once and compare ordinally everywhere.
     internal static string CanonicalProfileName(string name) => name.ToLowerInvariant();
 
-    // A host-chosen variable name; null disables the override. '=' and NUL cannot appear in any variable name.
+    // A host-chosen variable name; null disables the override. '=' and control characters are never part of a name.
     internal static string? EnvironmentVariableName(string? name)
     {
-        if (name is not null && (name.Length == 0 || name.IndexOfAny(['=', '\0']) >= 0))
+        if (name is not null && (name.Length == 0 || name.Contains('=') || name.Any(char.IsControl)))
         {
             throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
         }
@@ -52,6 +52,63 @@ internal static class ContractValidation
         }
 
         return issuer;
+    }
+
+    // An extra trusted endpoint origin: the issuer rules, and no path.
+    internal static Uri Origin(Uri? origin, bool allowLoopbackHttp)
+    {
+        if (Issuer(origin, allowLoopbackHttp).AbsolutePath != "/")
+        {
+            throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
+        }
+
+        return origin!;
+    }
+
+    internal static TimeSpan ExpiryMargin(TimeSpan? value)
+    {
+        var margin = value ?? TimeSpan.FromSeconds(60);
+        if (margin < TimeSpan.Zero || margin > TimeSpan.FromSeconds(300))
+        {
+            throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
+        }
+
+        return margin;
+    }
+
+    internal static TimeSpan RefreshAhead(TimeSpan? value, TimeSpan expiryMargin)
+    {
+        var refreshAhead = value ?? TimeSpan.FromMinutes(5);
+        if (refreshAhead < expiryMargin || refreshAhead > TimeSpan.FromMinutes(30))
+        {
+            throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
+        }
+
+        return refreshAhead;
+    }
+
+    internal static int CallbackPort(int port)
+    {
+        if (port is < 0 or > 65535)
+        {
+            throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
+        }
+
+        return port;
+    }
+
+    internal static string CallbackPath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) ||
+            !path.StartsWith('/') || !path.EndsWith('/') || path.Contains("//", StringComparison.Ordinal) ||
+            path.Contains('\\') || path.Contains('%') || path.Contains('?') || path.Contains('#') ||
+            path.Any(c => !(char.IsAsciiLetterOrDigit(c) || "/-._~!$&'()*+,;=:@".Contains(c))) ||
+            path.Split('/').Any(segment => segment is "." or ".."))
+        {
+            throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
+        }
+
+        return path;
     }
 
     internal static bool IsLiteralLoopback(Uri uri) =>
