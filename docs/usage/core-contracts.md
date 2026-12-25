@@ -81,8 +81,11 @@ Changes to identity or policy select another key. The callback address, port, an
 path and the expiry and refresh-ahead margins are not part of the key. Browser and
 device flow share a profile's key. Sessions stored by earlier development builds
 need one new login; their old records stay in the store. To remove them, log out
-with the old build first, or delete their `<sessionKey>.json` files from the storage
-directory (never `store.json`)
+with the old build first, or delete their files from the storage directory:
+`<session key>.json` for plaintext storage, `<session key>.session` for protected
+storage. Old and new files look alike, and deleting them all costs one new login per
+profile. Keep `store.json` and, on Windows, `store.key`: protected sessions cannot be
+read without them
 ([ADR 0004](../decisions/0004-authenticator-storage-and-profile-scope.md)).
 
 `AccessToken.Source` says where a token came from. `Stored` tokens come from a

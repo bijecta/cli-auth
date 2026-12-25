@@ -121,8 +121,11 @@ the derivation cannot go unnoticed.
 
 The key labels are now `v2`. A Session stored by an earlier development build needs
 one new Login. Its old record stays in the Store. To remove it, log out with the
-old build first, or delete its `<sessionKey>.json` file from the storage directory
-(never `store.json`). Nothing has been released to NuGet.
+old build first, or delete its file from the storage directory: `<session key>.json`
+for plaintext storage, `<session key>.session` for protected storage. Old and new
+files look alike, and deleting them all costs one new Login per Profile. Keep
+`store.json` and, on Windows, `store.key`: protected Sessions cannot be read without
+them. Nothing has been released to NuGet.
 
 ## Related subsequent decision
 
