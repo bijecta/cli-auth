@@ -58,6 +58,10 @@ Settings: `ApplicationId`, `Issuer`, `ClientId` (required), `Scopes`, `Persisten
 needs no reflection. The `OidcProfile` constructor validates every value; a missing or invalid one is
 `InvalidConfiguration` when the authenticator is first resolved, and the message never contains the value.
 
+Profile names ignore case across all sources, so `work` in code and `Work` in configuration are a duplicate.
+Compare reported names ignoring case: session listing reports the configured spelling, and
+`StepUpRequiredException.Profile` reports the one given to the handler.
+
 ## An HttpClient that attaches the token
 
 ```csharp

@@ -112,12 +112,17 @@ detection, sorting, and the Session key. Names are reported as the Host spelled
 them. Two names that differ only in case, such as `work` and `Work`, fail as
 `InvalidConfiguration`. `ListSessionsAsync` is sorted by name, ignoring case.
 
+Names are compared by their invariant lowercase form. Prefer ASCII names: a few
+letters outside ASCII, such as the Greek final sigma, do not match their uppercase
+form.
+
 A test pins Session keys to values computed outside the code, so that a change to
 the derivation cannot go unnoticed.
 
 The key labels are now `v2`. A Session stored by an earlier development build needs
-one new Login. Its old record stays in the Store until it is deleted by hand.
-Nothing has been released to NuGet.
+one new Login. Its old record stays in the Store. To remove it, log out with the
+old build first, or delete its `<sessionKey>.json` file from the storage directory
+(never `store.json`). Nothing has been released to NuGet.
 
 ## Related subsequent decision
 

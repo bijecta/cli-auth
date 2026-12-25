@@ -46,7 +46,7 @@ This ADR records each provider-compatibility decision as a section, instead of o
 - Hosted providers run in their own workflow (`providers.yml`): manual dispatch, and, once the first hosted
   provider exists, a nightly schedule and push to main. Never on pull requests, since fork PRs get no secrets.
 - It is **not** a required check. External providers can be unavailable or rate-limited, and the workflow does not
-  run on pull requests, so it could not gate them. The table and the roadmap cite run IDs instead.
+  run on pull requests, so it could not gate them. The workflow badge shows its current state instead.
 - Provider tests run on **Linux only**. Provider behaviour does not depend on the client OS, and the deterministic,
   process, and Native AOT jobs already cover Core on Ubuntu, Windows, and macOS. This is how milestone 2 meets the
   roadmap's three-OS rule.

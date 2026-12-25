@@ -80,7 +80,9 @@ Listing the issuer's own origin, which is always trusted, does not change the ke
 Changes to identity or policy select another key. The callback address, port, and
 path and the expiry and refresh-ahead margins are not part of the key. Browser and
 device flow share a profile's key. Sessions stored by earlier development builds
-need one new login; their old records stay in the store until deleted by hand
+need one new login; their old records stay in the store. To remove them, log out
+with the old build first, or delete their `<sessionKey>.json` files from the storage
+directory (never `store.json`)
 ([ADR 0004](../decisions/0004-authenticator-storage-and-profile-scope.md)).
 
 `AccessToken.Source` says where a token came from. `Stored` tokens come from a

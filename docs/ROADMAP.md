@@ -29,8 +29,8 @@ HTTP and DI layer, then the first preview.
   paused), protected storage, and login ergonomics.
 - Done: milestone 5 (integration layer) is merged. The restore advisory fix, the
   glossary, and a domain review followed (PR #27).
-- Still open: the providers workflow is green on `main` (see the badge in the
-  [README](../README.md)); its results still have to go into
+- Still open: record the results of the providers workflow, which is green on `main`
+  (see the badge in the [README](../README.md)), in
   [ADR 0010](decisions/0010-provider-compatibility.md) and the compatibility table's
   "MFA request" cells. The Auth0 audience test is skipped until
   `CLIAUTH_AUTH0_AUDIENCE` is set in the `providers` environment.
@@ -38,6 +38,9 @@ HTTP and DI layer, then the first preview.
   and the Session key no longer covers callback settings or the expiry margin
   ([ADR 0004](decisions/0004-authenticator-storage-and-profile-scope.md)). Sessions
   from earlier development builds need one new login.
+  Verified on macOS with `net11.0`: the full solution's tests pass, the build has no
+  warnings, and AOT analysis is clean for all libraries. CI covers `net10.0` and the
+  other operating systems.
 - **Next action:** one Profile definition: one settings type for code and config,
   `HostId` in place of `ApplicationId`, and errors that name the option.
 
