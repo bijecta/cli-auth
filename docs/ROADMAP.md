@@ -29,17 +29,17 @@ HTTP and DI layer, then the first preview.
   paused), protected storage, and login ergonomics.
 - Done: milestone 5 (integration layer) is merged. The restore advisory fix, the
   glossary, and a domain review followed (PR #27).
-- Still open: a green providers run on `main` with its Auth0 and Entra results in
-  [ADR 0010](decisions/0010-provider-compatibility.md), and the Auth0 audience test,
-  which is skipped until `CLIAUTH_AUTH0_AUDIENCE` is set in the `providers`
-  environment.
-- This step (milestone 6, branch `refactor/session-identity`): Profile names ignore
-  case, and the Session key no longer covers callback settings or the expiry margin
+- Still open: the providers workflow is green on `main` (see the badge in the
+  [README](../README.md)); its results still have to go into
+  [ADR 0010](decisions/0010-provider-compatibility.md) and the compatibility table's
+  "MFA request" cells. The Auth0 audience test is skipped until
+  `CLIAUTH_AUTH0_AUDIENCE` is set in the `providers` environment.
+- Done (milestone 6, first part of Profile definition): Profile names ignore case,
+  and the Session key no longer covers callback settings or the expiry margin
   ([ADR 0004](decisions/0004-authenticator-storage-and-profile-scope.md)). Sessions
-  from earlier development builds need one new login. Hosted CI has not run for this
-  branch yet.
-- **Next action:** open this branch's pull request, then start "one Profile
-  definition".
+  from earlier development builds need one new login.
+- **Next action:** one Profile definition: one settings type for code and config,
+  `HostId` in place of `ApplicationId`, and errors that name the option.
 
 ## Rules for every milestone
 
@@ -396,7 +396,8 @@ PR C, example:
   `StepUpChallenge`, and `StepUpRequiredException.ToString()` keeps the stack trace. Docs corrected to say
   `SocketsHttpHandler` drops `Authorization` on every redirect.
 - [x] Required checks green for PR C and merged (#25, `0030fbd`, hosted run 47711586003).
-- [ ] A green providers workflow run on `main`; then the compatibility table's "MFA request" cells change.
+- [x] A green providers workflow run on `main`.
+- [ ] Update the compatibility table's "MFA request" cells from it.
 
 Done when: the example CLI calls a protected API with automatic refresh, AOT-published,
 on all three OSes.
@@ -405,10 +406,11 @@ on all three OSes.
 
 Packaging on its own branch, after milestones 3–5. In this order:
 
-- Profile definition. Done on this branch: Profile names ignore case, and tuning a
+- Profile definition. Done: Profile names ignore case, and tuning a
   Profile keeps its Session. Next: one settings type for code and config, `HostId` in
   place of `ApplicationId`, errors that name the option, and an optional Profile name.
-- Key protector rules.
+- Key protector rules: write the deadlines, buffer copies, and zeroing of late keys
+  once, behind the key protector interface, instead of in each platform store.
 - A protected selection package, `Bijecta.CliAuth.Storage.Protected` (decided
   2026-12-13): it references the three platform stores and offers
   `ProtectedTokenStore.ForCurrentPlatform(dir)` and a probe for the current OS, so
