@@ -15,7 +15,7 @@ public interface ICliAuthenticator
     /// <summary>Reports local status without discovery or refresh.</summary>
     /// <remarks>When the profile's <see cref="OidcProfile.AccessTokenEnvironmentVariable"/> is set to a non-blank value, the status is <see cref="SessionStatusKind.EnvironmentOverride"/>, without storage or network.</remarks>
     Task<SessionStatus> GetStatusAsync(string profile, CancellationToken cancellationToken = default);
-    /// <summary>Reports local status for every configured profile, in configuration order, without discovery or refresh.</summary>
+    /// <summary>Reports local status for every configured profile, sorted by name ignoring case, without discovery or refresh.</summary>
     /// <remarks>A profile whose record cannot be read is reported in its own entry rather than failing the list.
     /// A profile whose <see cref="OidcProfile.AccessTokenEnvironmentVariable"/> is set to a non-blank value is reported as <see cref="SessionStatusKind.EnvironmentOverride"/>.</remarks>
     Task<IReadOnlyList<ProfileSessionStatus>> ListSessionsAsync(CancellationToken cancellationToken = default);

@@ -41,16 +41,14 @@ internal sealed class SessionCoordinator
         }
 
         var registrations = new Dictionary<string, Registration>(StringComparer.Ordinal);
-        var order = new List<Registration>();
         foreach (var profile in profiles)
         {
             var registration = profile is null ? null : new Registration(profile);
             if (registration is null || profile!.Persistence != persistenceMode ||
-                !registrations.TryAdd(profile.ProfileName, registration))
+                !registrations.TryAdd(profile.CanonicalName, registration))
             {
                 throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
             }
-            order.Add(registration);
         }
         if (registrations.Count == 0)
         {
@@ -62,7 +60,7 @@ internal sealed class SessionCoordinator
             throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
         }
         _profiles = registrations.ToFrozenDictionary(StringComparer.Ordinal);
-        _profileOrder = [.. order];
+        _profileOrder = [.. registrations.Values.OrderBy(entry => entry.Profile.CanonicalName, StringComparer.Ordinal)];
         _store = tokenStore;
         _locks = sessionLocks;
         _protocol = protocol;
@@ -368,7 +366,7 @@ internal sealed class SessionCoordinator
     private Registration Resolve(string profile)
     {
         ContractValidation.Identifier(profile);
-        return _profiles.TryGetValue(profile, out var registration)
+        return _profiles.TryGetValue(ContractValidation.CanonicalProfileName(profile), out var registration)
             ? registration : throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
     }
 
