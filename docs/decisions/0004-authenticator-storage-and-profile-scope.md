@@ -100,6 +100,8 @@ A Session key says whose Session a record is and what it may trust. It covers:
 - the allowed endpoint origins;
 - two fixed validation constants: the accepted ID token algorithms and the clock skew.
 
+The issuer's own origin is always trusted, so listing it as an allowed endpoint origin does not change the key.
+
 The callback address, port, and path and the expiry margin were part of the key and
 have left it. They tune behaviour, so changing one must not cost the User a new
 Login. The refresh-ahead margin is not part of it either.

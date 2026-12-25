@@ -85,6 +85,11 @@ public sealed class SessionIsolationTests
     }
 
     [Fact]
+    public void ListingTheIssuerOriginKeepsTheSession() =>
+        Assert.Equal(SessionKey.ForProfile(CoreTestData.Profile()),
+            SessionKey.ForProfile(CoreTestData.Profile(origins: [new("https://issuer.example.test")])));
+
+    [Fact]
     public void LengthPrefixesPreventIdentifierConcatenationCollisions()
     {
         Assert.NotEqual(

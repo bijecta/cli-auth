@@ -22,7 +22,8 @@ public sealed record SessionKey
 
     /// <summary>
     /// Creates a stable key using length-prefixed UTF-8 fields. The issuer keeps its exact spelling and the profile name
-    /// ignores case. Callback settings and the expiry and refresh-ahead margins are not part of the key.
+    /// ignores case. Callback settings and the expiry and refresh-ahead margins are not part of the key, and neither is
+    /// the issuer's own origin when listed as an allowed endpoint origin.
     /// </summary>
     public static SessionKey ForProfile(OidcProfile profile)
     {
@@ -32,7 +33,10 @@ public sealed record SessionKey
             "Bijecta.CliAuth.Policy/v2", profile.AllowLoopbackHttp ? "allow-loopback-http" : "https-only",
             profile.Persistence.ToString(), "id-token-algorithms:RS256,ES256", "validation-skew-seconds:60"
         };
-        policyFields.AddRange(profile.AllowedEndpointOrigins.Select(origin => origin.GetLeftPart(UriPartial.Authority)));
+        // The issuer's origin is always trusted, so listing it changes nothing.
+        var issuerOrigin = profile.Issuer.GetLeftPart(UriPartial.Authority);
+        policyFields.AddRange(profile.AllowedEndpointOrigins.Select(origin => origin.GetLeftPart(UriPartial.Authority))
+            .Where(origin => !string.Equals(origin, issuerOrigin, StringComparison.Ordinal)));
         var policy = Hash(policyFields);
         var fields = new List<string>
         {

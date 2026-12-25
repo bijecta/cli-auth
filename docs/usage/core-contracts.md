@@ -76,6 +76,7 @@ of the application, profile name in lowercase, exact issuer, client, sorted scop
 set, and security policy fingerprint. Scope count is explicit; this avoids ambiguous
 field boundaries. Policy version 2 includes persistence, the loopback HTTP opt-in,
 explicitly trusted additional endpoint origins, and the fixed validation policy.
+Listing the issuer's own origin, which is always trusted, does not change the key.
 Changes to identity or policy select another key. The callback address, port, and
 path and the expiry and refresh-ahead margins are not part of the key. Browser and
 device flow share a profile's key. Sessions stored by earlier development builds
