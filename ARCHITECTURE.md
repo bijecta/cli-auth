@@ -95,9 +95,9 @@ protocol interface and deterministic test fake stay internal.
 ## Authenticator composition
 
 The authenticator supports multiple named profiles sharing one explicitly
-selected token store and its matching lock provider. Profile names are ordinal and
-case-sensitive; duplicate names and incompatible persistence policies fail local
-configuration. Session keys isolate the profiles within that store.
+selected token store and its matching lock provider. Profile names ignore case;
+duplicate names and incompatible persistence policies fail local configuration.
+Session keys isolate the profiles within that store.
 
 Direct construction uses CliAuthenticator with profiles, a store, an optional matching
 lock provider (which grants session leases), an optional browser, clock, and HTTP

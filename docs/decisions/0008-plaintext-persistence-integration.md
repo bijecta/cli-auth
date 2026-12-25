@@ -59,8 +59,8 @@ shipped before the protections (step 5) by maintainer decision.
 ### Profile session listing
 
 Add `ICliAuthenticator.ListSessionsAsync`, returning one `ProfileSessionStatus`
-per configured profile in configuration order. Each entry has the profile name
-and either the same credential-free `SessionStatus` as `GetStatusAsync` or the
+per configured profile, sorted by name ignoring case. Each entry has the profile
+name and either the same credential-free `SessionStatus` as `GetStatusAsync` or the
 `AuthErrorCode` that prevented reading it (for example StorageCorrupt or
 SessionBusy). One profile's failure does not fail the list. It performs no
 discovery, refresh, or network I/O, acquires each profile's lease separately, and

@@ -40,11 +40,11 @@ default stays Protected, so an unchosen policy fails at construction instead of
 writing plaintext. Plaintext never masquerades as Protected. The value is part of
 session-key derivation and is never renamed. See [file storage](session-file-format.md).
 
-`ListSessionsAsync` returns one `ProfileSessionStatus` per configured profile, in
-configuration order: the same credential-free SessionStatus as GetStatusAsync, or
-the AuthErrorCode (for example StorageCorrupt or SessionBusy) that prevented reading
-that profile. One profile's failure does not fail the list. It performs no network
-I/O and propagates cancellation.
+`ListSessionsAsync` returns one `ProfileSessionStatus` per configured profile,
+sorted by name ignoring case: the same credential-free SessionStatus as
+GetStatusAsync, or the AuthErrorCode (for example StorageCorrupt or SessionBusy) that
+prevented reading that profile. One profile's failure does not fail the list. It
+performs no network I/O and propagates cancellation.
 
 The agreed composition model supports multiple named profiles with one shared
 storage/locking setup per authenticator. All profiles must match its persistence
@@ -72,12 +72,15 @@ expiry, never a device code.
 ## Isolation and sensitive values
 
 `SessionKey.ForProfile(profile)` hashes a versioned, length-prefixed UTF-8 encoding
-of the application, profile, exact issuer, client, sorted scope set, and callback/
-security policy fingerprint. Scope count is explicit; this avoids ambiguous field
-boundaries. Policy version 1 includes callback settings, loopback HTTP opt-in,
-expiry margin, persistence, explicitly trusted additional endpoint origins, and the
-initial validation policy. Changes to identity
-or policy select another key. Browser and device flow share a profile's key.
+of the application, profile name in lowercase, exact issuer, client, sorted scope
+set, and security policy fingerprint. Scope count is explicit; this avoids ambiguous
+field boundaries. Policy version 2 includes persistence, the loopback HTTP opt-in,
+explicitly trusted additional endpoint origins, and the fixed validation policy.
+Changes to identity or policy select another key. The callback address, port, and
+path and the expiry and refresh-ahead margins are not part of the key. Browser and
+device flow share a profile's key. Sessions stored by earlier development builds
+need one new login; their old records stay in the store until deleted by hand
+([ADR 0004](../decisions/0004-authenticator-storage-and-profile-scope.md)).
 
 `AccessToken.Source` says where a token came from. `Stored` tokens come from a
 login or refresh and always carry `ExpiresAtUtc`; the public constructor only

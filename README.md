@@ -1,5 +1,8 @@
 # Bijecta.CliAuth
 
+[![CI](https://github.com/bijecta/cli-auth/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/bijecta/cli-auth/actions/workflows/ci.yml)
+[![Providers](https://github.com/bijecta/cli-auth/actions/workflows/providers.yml/badge.svg?branch=main)](https://github.com/bijecta/cli-auth/actions/workflows/providers.yml)
+
 Open-source .NET packages for teams building CLI tools that sign users in through
 their own OIDC provider, in the spirit of `gh auth login` and `az login`: browser or
 device login, silent refresh, status, and logout.
