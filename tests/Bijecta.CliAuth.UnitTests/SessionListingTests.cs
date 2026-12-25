@@ -11,7 +11,7 @@ public sealed class SessionListingTests
     public async Task ListsEveryConfiguredProfileSortedByName()
     {
         var store = new Store();
-        OidcProfile[] profiles = [Profile("zeta"), Profile("Alpha"), Profile("middle")];
+        OidcProfile[] profiles = [Profile("Zeta"), Profile("alpha"), Profile("middle")];
         await store.Inner.WriteAsync(SessionKey.ForProfile(profiles[0]), Session(profiles[0]), Ct);
         await store.Inner.WriteAsync(SessionKey.ForProfile(profiles[2]),
             new StoredSession(0, Guid.NewGuid(), SessionLifecycleState.ReauthenticationRequired), Ct);
@@ -19,7 +19,7 @@ public sealed class SessionListingTests
 
         var entries = await auth.ListSessionsAsync(Ct);
 
-        Assert.Equal(["Alpha", "middle", "zeta"], entries.Select(entry => entry.ProfileName));
+        Assert.Equal(["alpha", "middle", "Zeta"], entries.Select(entry => entry.ProfileName));
         Assert.All(entries, entry => Assert.Null(entry.Error));
         Assert.Equal(SessionStatusKind.None, entries[0].Status!.Kind);
         Assert.Equal(SessionStatusKind.ReauthenticationRequired, entries[1].Status!.Kind);
