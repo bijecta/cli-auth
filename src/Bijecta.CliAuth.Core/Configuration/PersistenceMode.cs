@@ -1,6 +1,6 @@
 namespace Bijecta.CliAuth.Core;
 
-/// <summary>The persistence policy required by a profile; it never selects a backend.</summary>
+/// <summary>The persistence policy the Host requires; it never selects a backend.</summary>
 public enum PersistenceMode
 {
     /// <summary>Require an explicitly registered protected store.</summary>

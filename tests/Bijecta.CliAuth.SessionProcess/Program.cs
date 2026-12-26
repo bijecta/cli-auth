@@ -73,9 +73,10 @@ else
     throw new PlatformNotSupportedException();
 }
 var protocol = new FakeProtocol();
-var profile = new OidcProfile("bijecta-process-tests", "work", new Uri("https://issuer.example.test"),
-    "process-client", ["api.read"], protectedStore ? PersistenceMode.Protected : PersistenceMode.Plaintext);
-var auth = new CliAuthenticator([profile], store, protocol, locks, sessionLockTimeout: TimeSpan.FromSeconds(10));
+var profile = ProfileDefinition.Validate("bijecta-process-tests", "work",
+    new CliAuthProfileSettings { Issuer = "https://issuer.example.test", ClientId = "process-client", Scopes = ["api.read"] },
+    protectedStore ? PersistenceMode.Protected : PersistenceMode.Plaintext);
+var auth = new CliAuthenticator([profile], store, protocol, locks, sessionLeaseTimeout: TimeSpan.FromSeconds(10));
 
 Console.WriteLine("READY");
 while (await Console.In.ReadLineAsync(ct) is { } line)

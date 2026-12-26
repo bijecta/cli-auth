@@ -12,7 +12,8 @@ public sealed class CustomTransportTests
     private const string Metadata = BrowserFixture.Issuer + "/.well-known/openid-configuration";
 
     private static CliAuthenticator Public(BrowserFixture f, HttpMessageHandler handler) =>
-        new([f.Profile()], f.Store, browser: f, timeProvider: f.Time, httpMessageHandler: handler);
+        new(new CliAuthSettings { HostId = "protocol-tests", Profiles = { ["work"] = f.Settings() } }, f.Store,
+            PersistenceMode.MemoryOnly, browser: f, timeProvider: f.Time, httpMessageHandler: handler);
 
     [Fact]
     public async Task PublicConstructorRoutesDiscoveryLoginRefreshAndRevocationThroughHandler()

@@ -10,9 +10,9 @@ key, as with the plaintext store. The design and its trade-offs are in
 
 ## Choose a store per OS
 
-Each package has one public store. The host selects it explicitly: the profiles declare
-`PersistenceMode.Protected` and the host passes the store. The library never picks a store by
-OS and never falls back to plaintext.
+Each package has one public store. The host selects it explicitly: it passes the store, and the
+required persistence stays at its default, `PersistenceMode.Protected`. The library never picks
+a store by OS and never falls back to plaintext.
 
 | OS | Package | Store | Where the key lives |
 |---|---|---|---|
@@ -34,9 +34,8 @@ ITokenStore CreateProtectedStore(string directory)
     throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
 }
 
-var authenticator = new CliAuthenticator(
-    [new OidcProfile("example.my-cli", "work", issuer, "my-cli", scopes, persistence: PersistenceMode.Protected)],
-    CreateProtectedStore(storageDirectory));
+// settings is a CliAuthSettings with the Host ID and Profiles.
+var authenticator = new CliAuthenticator(settings, CreateProtectedStore(storageDirectory));
 ```
 
 The [sample CLI](../../samples/Bijecta.CliAuth.Sample.Cli/Program.cs) does exactly this. Its

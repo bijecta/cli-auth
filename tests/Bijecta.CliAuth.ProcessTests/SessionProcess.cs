@@ -7,8 +7,9 @@ namespace Bijecta.CliAuth.ProcessTests;
 internal sealed class SessionProcess : IAsyncDisposable
 {
     // Must match the child's profile so the parent can locate and read its session record.
-    internal static readonly OidcProfile Profile = new("bijecta-process-tests", "work", new Uri("https://issuer.example.test"),
-        "process-client", ["api.read"], PersistenceMode.Plaintext);
+    internal static readonly OidcProfile Profile = ProfileDefinition.Validate("bijecta-process-tests", "work",
+        new CliAuthProfileSettings { Issuer = "https://issuer.example.test", ClientId = "process-client", Scopes = ["api.read"] },
+        PersistenceMode.Plaintext);
     internal static SessionKey Key { get; } = SessionKey.ForProfile(Profile);
 
     private readonly Process _process;

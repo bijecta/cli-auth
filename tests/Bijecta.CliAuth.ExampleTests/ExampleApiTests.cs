@@ -34,9 +34,15 @@ public sealed class ExampleApiTests : IAsyncLifetime
     }
 
     private CliAuthenticator Authenticator() => new(
-        [new OidcProfile("example-tests", "work", new Uri(_origin + "/issuer"), "bijecta-example-cli",
-            persistence: PersistenceMode.MemoryOnly, allowLoopbackHttp: true)],
-        new MemoryTokenStore());
+        new CliAuthSettings
+        {
+            HostId = "example-tests",
+            Profiles =
+            {
+                ["work"] = new() { Issuer = _origin + "/issuer", ClientId = "bijecta-example-cli", AllowLoopbackHttp = true }
+            }
+        },
+        new MemoryTokenStore(), PersistenceMode.MemoryOnly);
 
     private static LoginOptions Device(params string[] acr) =>
         new(LoginFlow.Device, (_, _) => Task.CompletedTask, acrValues: acr.Length == 0 ? null : acr);

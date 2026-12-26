@@ -4,7 +4,7 @@ using System.Text;
 
 namespace Bijecta.CliAuth.Core;
 
-/// <summary>A non-secret SHA-256 identifier isolating an application profile and security policy.</summary>
+/// <summary>A non-secret SHA-256 identifier isolating a Profile and its security policy.</summary>
 public sealed record SessionKey
 {
     /// <summary>Reconstructs a key from its hexadecimal representation for storage extensions.</summary>
@@ -25,7 +25,7 @@ public sealed record SessionKey
     /// ignores case. Callback settings and the expiry and refresh-ahead margins are not part of the key, and neither is
     /// the issuer's own origin when listed as an allowed endpoint origin.
     /// </summary>
-    public static SessionKey ForProfile(OidcProfile profile)
+    internal static SessionKey ForProfile(OidcProfile profile)
     {
         ArgumentNullException.ThrowIfNull(profile);
         var policyFields = new List<string>
@@ -40,7 +40,7 @@ public sealed record SessionKey
         var policy = Hash(policyFields);
         var fields = new List<string>
         {
-            "Bijecta.CliAuth.Session/v2", profile.ApplicationId, profile.CanonicalName,
+            "Bijecta.CliAuth.Session/v2", profile.HostId, profile.CanonicalName,
             profile.Issuer.OriginalString, profile.ClientId,
             // An explicit scope count keeps the boundary before the policy unambiguous.
             profile.Scopes.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)

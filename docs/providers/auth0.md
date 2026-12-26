@@ -91,32 +91,98 @@ all set!".
   before the access token expires, where the refreshed ID token would look expired, so the test application sets
   **ID Token Expiration** to `86400`. Real refreshes happen at real time and do not need this.
 
-## `OidcProfile` settings
+## Profile settings
 
 The issuer is `https://<tenant>.<region>.auth0.com/` **with the trailing slash**, exactly as Auth0's discovery
 reports it; the library compares issuers exactly. All endpoints are on the issuer's host, so
-`allowedEndpointOrigins` is not needed. A custom domain changes the issuer to that domain.
+`AllowedEndpointOrigins` is not needed. A custom domain changes the issuer to that domain. `CallbackPort` is the
+port you registered; 43823 below is an example.
+
+In code:
 
 ```csharp
-new OidcProfile("<application>", "<profile>", new Uri("https://<tenant>.<region>.auth0.com/"), "<client-id>",
-    scopes: ["profile", "offline_access"], persistence: PersistenceMode.Plaintext,
-    callback: new BrowserCallbackOptions(<port>));
+var settings = new CliAuthSettings
+{
+    HostId = "<host-id>",
+    Profiles =
+    {
+        ["<profile>"] = new()
+        {
+            Issuer = "https://<tenant>.<region>.auth0.com/",
+            ClientId = "<client-id>",
+            Scopes = ["profile", "offline_access"],
+            CallbackPort = 43823
+        }
+    }
+};
+```
+
+Or in configuration, under the section you pass to `AddSettings`
+(see [HTTP and DI](../usage/http-and-di.md#settings-from-configuration)):
+
+```json
+{
+  "Auth": {
+    "HostId": "<host-id>",
+    "Profiles": {
+      "<profile>": {
+        "Issuer": "https://<tenant>.<region>.auth0.com/",
+        "ClientId": "<client-id>",
+        "Scopes": ["profile", "offline_access"],
+        "CallbackPort": 43823
+      }
+    }
+  }
+}
 ```
 
 ## Calling your own API
 
 Create an API in Auth0 (**Applications → APIs**) and use its identifier as the `audience`. Pass it as an
 additional authorization parameter. Core sends it on the authorization request, the device authorization request,
-and the device and refresh token requests, so Auth0 issues a JWT access token for that API:
+and the device and refresh token requests, so Auth0 issues a JWT access token for that API.
+
+In code:
 
 ```csharp
-new OidcProfile("<application>", "<profile>", new Uri("https://<tenant>.<region>.auth0.com/"), "<client-id>",
-    scopes: ["profile", "offline_access"], persistence: PersistenceMode.Plaintext,
-    callback: new BrowserCallbackOptions(<port>),
-    additionalAuthorizationParameters: [new("audience", "<api identifier>")]);
+var settings = new CliAuthSettings
+{
+    HostId = "<host-id>",
+    Profiles =
+    {
+        ["<profile>"] = new()
+        {
+            Issuer = "https://<tenant>.<region>.auth0.com/",
+            ClientId = "<client-id>",
+            Scopes = ["profile", "offline_access"],
+            CallbackPort = 43823,
+            AdditionalAuthorizationParameters = { ["audience"] = "<api identifier>" }
+        }
+    }
+};
 ```
 
-Grant the application access to the API and list any API scopes in `scopes`. Enable **Allow Offline Access** on the
+Or in configuration, under the section you pass to `AddSettings`
+(see [HTTP and DI](../usage/http-and-di.md#settings-from-configuration)):
+
+```json
+{
+  "Auth": {
+    "HostId": "<host-id>",
+    "Profiles": {
+      "<profile>": {
+        "Issuer": "https://<tenant>.<region>.auth0.com/",
+        "ClientId": "<client-id>",
+        "Scopes": ["profile", "offline_access"],
+        "CallbackPort": 43823,
+        "AdditionalAuthorizationParameters": { "audience": "<api identifier>" }
+      }
+    }
+  }
+}
+```
+
+Grant the application access to the API and list any API scopes in `Scopes`. Enable **Allow Offline Access** on the
 API (its **Settings** tab): without it Auth0 issues no refresh token when an `audience` is set, so silent refresh
 ends in `ReauthenticationRequired` once the access token expires. The parameter is not part of the
 session key; after you change it, log in again to get a token for the new audience. The library does not decode
@@ -167,5 +233,5 @@ authorize the browser application for user access. Set `CLIAUTH_AUTH0_AUDIENCE` 
 | Login fails before the browser opens | `CallbackRejected` | The registered port is in use. Free it, or register another port. |
 | A refresh after the shifted test clock fails | `ProtocolFailure` | The ID token outlives the shifted clock only if **ID Token Expiration** is at least the access token lifetime (tests only). |
 | A refresh asks for a new login | `ReauthenticationRequired` (`invalid_grant`) | A used refresh token was presented outside the overlap period, or it expired. Log in again, or set a short overlap period. |
-| The access token is rejected by your API | none | The profile has no `audience`, so the token was issued for `/userinfo`: add `("audience", "<api identifier>")` to `additionalAuthorizationParameters`, then log in again. |
+| The access token is rejected by your API | none | The profile has no `audience`, so the token was issued for `/userinfo`: add `"audience": "<api identifier>"` to `AdditionalAuthorizationParameters`, then log in again. |
 | The device page shows a CAPTCHA | `LoginTimedOut` | Bot Detection challenged the login. Interactive users can solve it; the tests cannot. |

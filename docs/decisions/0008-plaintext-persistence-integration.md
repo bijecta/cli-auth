@@ -43,12 +43,13 @@ plaintext session's key. Plaintext is never reported as `Protected`.
 already implements `ISessionLockProvider`, which `CliAuthenticator` uses as the
 canonical lock domain (ADR 0004).
 
-Selection stays explicit and two-sided: the profile requires `Plaintext` and the
-host passes a store that declares it. Any mismatch is `InvalidConfiguration`;
-there is no fallback. No extra acknowledgment flag or `IsPlaintext` property is
-added: the mode itself is either `MemoryOnly`, `Protected`, or `Plaintext`.
-`OidcProfile` keeps `Protected` as its default, so a host that does not choose a
-policy fails at construction instead of writing plaintext.
+Selection stays explicit and two-sided: the Host requires `Plaintext`, once for
+all its profiles, and passes a store that declares it. Any mismatch is
+`InvalidConfiguration`; there is no fallback. No extra acknowledgment flag or
+`IsPlaintext` property is added: the mode itself is either `MemoryOnly`,
+`Protected`, or `Plaintext`. The required persistence defaults to `Protected` and
+cannot be set in configuration, so a host that does not choose a policy fails at
+construction instead of writing plaintext.
 
 The host supplies the absolute directory. No default-location helper is provided
 yet; usage docs list conventional per-user locations. Warning users that tokens
@@ -144,8 +145,8 @@ writers of other keys.
 Following the "move on next login" pattern of other CLIs, a future move from
 `Plaintext` to `Protected` gives the profile a new key; the user logs in again.
 The host (or a future helper) must delete the old plaintext record, which is
-possible today with `SessionKey.ForProfile` on the plaintext profile and
-`FileTokenStore.DeleteAsync`. A silent copy between backends, if wanted, belongs
+possible today by calling `LogoutAsync` while the host still uses `Plaintext` and
+`FileTokenStore`. A silent copy between backends, if wanted, belongs
 to the protected-storage ADR and must respect ADR 0007's rule never to import a
 session the user logged out of.
 

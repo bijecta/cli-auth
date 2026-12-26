@@ -75,11 +75,14 @@ public sealed class SessionIsolationTests
         var baseline = SessionKey.ForProfile(CoreTestData.Profile());
         OidcProfile[] tuned =
         [
-            CoreTestData.Profile(callback: new BrowserCallbackOptions(43821)),
-            CoreTestData.Profile(callback: new BrowserCallbackOptions(path: "/other/")),
+            CoreTestData.Profile(callbackPort: 43821),
+            CoreTestData.Profile(callbackPath: "/other/"),
             CoreTestData.Profile(margin: TimeSpan.Zero),
             CoreTestData.Profile(refreshAhead: TimeSpan.FromMinutes(10)),
-            CoreTestData.Profile(name: "WORK")
+            CoreTestData.Profile(name: "WORK"),
+            CoreTestData.Profile(tokenVariable: "SAMPLE_CLI_TOKEN"),
+            CoreTestData.Profile(acrValues: ["mfa"], maxAge: TimeSpan.FromMinutes(5), claims: "{}",
+                parameters: [new("audience", "https://api.example.test")])
         ];
         Assert.All(tuned, profile => Assert.Equal(baseline, SessionKey.ForProfile(profile)));
     }

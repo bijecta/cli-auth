@@ -45,6 +45,16 @@ public sealed class PublicApiBoundaryTests
             (type.Namespace ?? "").StartsWith("Microsoft.IdentityModel", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void TheValidatedProfileIsNotPublic()
+    {
+        var exported = typeof(CliAuthenticator).Assembly.GetExportedTypes().Select(type => type.Name).ToArray();
+
+        Assert.DoesNotContain("OidcProfile", exported);
+        Assert.DoesNotContain("BrowserCallbackOptions", exported);
+        Assert.Null(typeof(SessionKey).GetMethod("ForProfile"));
+    }
+
     private static void Add(Type type, HashSet<Type> exposed)
     {
         if (!exposed.Add(type))

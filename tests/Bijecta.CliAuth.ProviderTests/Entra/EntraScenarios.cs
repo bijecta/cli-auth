@@ -24,10 +24,12 @@ public sealed class EntraScenarios(BrowserHost host, ITestOutputHelper output) :
     // The device flow's verification_uri is https://login.microsoft.com/device, outside the issuer's origin.
     internal static readonly Uri VerificationOrigin = new("https://login.microsoft.com");
 
-    protected override OidcProfile CreateProfile(ProviderSettings settings, string clientId) =>
-        new("cliauth-provider-tests", "work", settings.Issuer, clientId, settings.Scopes, PersistenceMode.MemoryOnly,
-            new BrowserCallbackOptions(settings.CallbackPort), allowedEndpointOrigins: [VerificationOrigin],
-            refreshAhead: Provider.RefreshAhead);
+    protected override CliAuthProfileSettings CreateProfile(ProviderSettings settings, string clientId)
+    {
+        var profile = base.CreateProfile(settings, clientId);
+        profile.AllowedEndpointOrigins = [VerificationOrigin.OriginalString];
+        return profile;
+    }
 
     // Requests client capabilities (CP1, "can handle claims challenges") for the access token. Entra accepts the
     // request and the login still succeeds; the token's own claims are not asserted.
@@ -37,7 +39,7 @@ public sealed class EntraScenarios(BrowserHost host, ITestOutputHelper output) :
         var ct = TestContext.Current.CancellationToken;
         var settings = ResolveSettings();
         await using var browser = await ProviderBrowser.CreateAsync(Host, LoginPage, settings, ct);
-        var auth = new CliAuthenticator([CreateProfile(settings, settings.ClientId)], new MemoryTokenStore(), browser: browser);
+        var auth = new CliAuthenticator(Wrap(CreateProfile(settings, settings.ClientId)), new MemoryTokenStore(), PersistenceMode.MemoryOnly, browser: browser);
         var options = new LoginOptions(claimsRequest: """{"access_token":{"xms_cc":{"values":["cp1"]}}}""");
         var login = await LoginAsync(auth, options, browser, ct);
         Assert.False(string.IsNullOrWhiteSpace(login.Subject));

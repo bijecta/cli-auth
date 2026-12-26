@@ -113,14 +113,45 @@ signs in, and approves on that page.
 - Lifetimes: `AbsoluteRefreshTokenLifetime`, `SlidingRefreshTokenLifetime`, and `RefreshTokenExpiration` on the
   client.
 
-## `OidcProfile` settings
+## Profile settings
 
 The issuer is IdentityServer's origin (or `IssuerUri` if you set one), exactly as discovery reports it. All
-endpoints are on the same origin, so `allowedEndpointOrigins` is not needed.
+endpoints are on the same origin, so `AllowedEndpointOrigins` is not needed.
+
+In code:
 
 ```csharp
-new OidcProfile("<application>", "<profile>", new Uri("https://<identityserver>"), "<client-id>",
-    scopes: ["profile", "offline_access"], persistence: PersistenceMode.Plaintext);
+var settings = new CliAuthSettings
+{
+    HostId = "<host-id>",
+    Profiles =
+    {
+        ["<profile>"] = new()
+        {
+            Issuer = "https://<identityserver>",
+            ClientId = "<client-id>",
+            Scopes = ["profile", "offline_access"]
+        }
+    }
+};
+```
+
+Or in configuration, under the section you pass to `AddSettings`
+(see [HTTP and DI](../usage/http-and-di.md#settings-from-configuration)):
+
+```json
+{
+  "Auth": {
+    "HostId": "<host-id>",
+    "Profiles": {
+      "<profile>": {
+        "Issuer": "https://<identityserver>",
+        "ClientId": "<client-id>",
+        "Scopes": ["profile", "offline_access"]
+      }
+    }
+  }
+}
 ```
 
 ## Integration test variables

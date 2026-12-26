@@ -85,6 +85,7 @@
         "type": "Project",
         "dependencies": {
           "Bijecta.CliAuth.Core": "[0.1.0-alpha.1, )",
+          "Microsoft.Extensions.Configuration": "[10.0.15, )",
           "Microsoft.Extensions.Configuration.Binder": "[10.0.15, )",
           "Microsoft.Extensions.Http": "[10.0.15, )"
         }

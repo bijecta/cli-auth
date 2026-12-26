@@ -58,6 +58,11 @@ public sealed class SafeContractTests
     }
 
     [Fact]
+    public void AnInvalidInternationalNameIsNotALoopbackVerificationPage() =>
+        Assert.Throws<CliAuthException>(() => new DeviceAuthorizationPrompt(
+            "USER-CODE", new Uri("http://xn--é/verify"), CoreTestData.Now, allowLoopbackHttp: true));
+
+    [Fact]
     public void ExceptionsDiscardUnknownProviderTextAndHaveSafeStableMessages()
     {
         var failure = new CliAuthException(AuthErrorCode.ProtocolFailure, "synthetic-secret-from-body");

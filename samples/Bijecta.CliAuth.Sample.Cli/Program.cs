@@ -42,15 +42,25 @@ var profiles = new Option<string[]>("--profile")
 };
 
 // Every command that reads a stored session must describe the same profile: the session key covers it.
-OidcProfile Profile(ParseResult parse, string name, PersistenceMode persistence, bool environment = false)
+CliAuthSettings Settings(ParseResult parse, string[] names, bool environment = false)
 {
-    if (!Uri.TryCreate(parse.GetValue(issuer), UriKind.Absolute, out var issuerUri))
+    var settings = new CliAuthSettings { HostId = "bijecta-sample" };
+    foreach (var name in names)
     {
-        throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
+        var profile = new CliAuthProfileSettings
+        {
+            Issuer = parse.GetValue(issuer),
+            ClientId = parse.GetValue(clientId),
+            Scopes = parse.GetValue(scopes),
+            CallbackPort = parse.GetValue(port),
+            AllowLoopbackHttp = parse.GetValue(allowHttp),
+            // The library supports a different environment variable per profile; the sample uses one for all of them.
+            AccessTokenEnvironmentVariable = environment ? TokenVariable : null
+        };
+        // A repeated --profile is a mistake, not a second definition that replaces the first.
+        if (!settings.Profiles.TryAdd(name, profile)) { throw new CliAuthException(AuthErrorCode.InvalidConfiguration); }
     }
-    return new OidcProfile("bijecta-sample", name, issuerUri, parse.GetValue(clientId)!, parse.GetValue(scopes),
-        persistence, new BrowserCallbackOptions(parse.GetValue(port)), parse.GetValue(allowHttp),
-        accessTokenEnvironmentVariable: environment ? TokenVariable : null);
+    return settings;
 }
 
 // A proxy goes in as a host-owned innermost transport; Core keeps its own deadlines, size bounds, origin checks, and
@@ -92,9 +102,9 @@ LoginOptions Options(ParseResult parse) => ChooseFlow(parse) switch
     _ => throw new CliAuthException(AuthErrorCode.InvalidConfiguration) // Unreachable: the parser rejects others.
 };
 
-// Explicit selection on both sides: the profiles require the persistence mode and the store declares it. The sample
-// itself picks the protected store for the host OS; the library never selects a backend, and nothing falls back to
-// plaintext.
+// Explicit selection on both sides: the authenticator requires the persistence mode and the store declares it. The
+// sample itself picks the protected store for the host OS; the library never selects a backend, and nothing falls back
+// to plaintext.
 (CliAuthenticator Auth, string Profile, SocketsHttpHandler? Handler) Persistent(ParseResult parse, bool single = true)
 {
     var names = parse.GetValue(profiles)!;
@@ -106,12 +116,11 @@ LoginOptions Options(ParseResult parse) => ChooseFlow(parse) switch
         "plaintext" => (PersistenceMode.Plaintext, (ITokenStore)new FileTokenStore(directory)),
         _ => throw new CliAuthException(AuthErrorCode.InvalidConfiguration) // Unreachable: the parser rejects others.
     };
-    // The library supports a different environment variable per profile; the sample uses one for all of them.
-    var configured = names.Select(name => Profile(parse, name, persistence, environment: true)).ToArray();
+    var settings = Settings(parse, names, environment: true);
     var handler = ProxyHandler(parse);
     try
     {
-        return (new CliAuthenticator(configured, store, httpMessageHandler: handler), names[0], handler);
+        return (new CliAuthenticator(settings, store, persistence, httpMessageHandler: handler), names[0], handler);
     }
     catch
     {
@@ -143,7 +152,7 @@ Add(demo, flow, issuer, clientId, scopes, port, allowHttp, proxy);
 demo.SetAction((parse, cancellationToken) => Run(async () =>
 {
     using var handler = ProxyHandler(parse);
-    var auth = new CliAuthenticator([Profile(parse, "demo", PersistenceMode.MemoryOnly)], new MemoryTokenStore(),
+    var auth = new CliAuthenticator(Settings(parse, ["demo"]), new MemoryTokenStore(), PersistenceMode.MemoryOnly,
         httpMessageHandler: handler);
     var options = Options(parse);
     Console.WriteLine("This session exists only for this process.");

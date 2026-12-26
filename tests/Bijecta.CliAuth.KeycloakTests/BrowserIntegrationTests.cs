@@ -143,7 +143,7 @@ public sealed class BrowserIntegrationTests(KeycloakFixture fixture, ITestOutput
     }
 
     private CliAuthenticator Create(PlaywrightSystemBrowser browser, string clientId = KeycloakFixture.ClientId) =>
-        new([fixture.Profile(clientId)], new MemoryTokenStore(), browser: browser);
+        new(fixture.Settings(clientId), new MemoryTokenStore(), PersistenceMode.MemoryOnly, browser: browser);
 
     private async Task<LoginResult> LoginAsync(ICliAuthenticator auth, PlaywrightSystemBrowser browser, CancellationToken ct) =>
         await LoginAsync(auth, browser, new LoginOptions(), ct);

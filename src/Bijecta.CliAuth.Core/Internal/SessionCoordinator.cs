@@ -16,7 +16,7 @@ internal sealed class SessionCoordinator
 
     internal SessionCoordinator(IEnumerable<OidcProfile> profiles, ITokenStore tokenStore,
         IAuthenticationProtocol protocol, ISessionLockProvider? sessionLocks, ISystemBrowser? browser,
-        TimeProvider? timeProvider, TimeSpan? sessionLockTimeout, Func<string, string?>? environment = null)
+        TimeProvider? timeProvider, TimeSpan? sessionLeaseTimeout, Func<string, string?>? environment = null)
     {
         if (profiles is null || tokenStore is null || protocol is null)
         {
@@ -43,9 +43,15 @@ internal sealed class SessionCoordinator
         var registrations = new Dictionary<string, Registration>(StringComparer.Ordinal);
         foreach (var profile in profiles)
         {
-            var registration = profile is null ? null : new Registration(profile);
-            if (registration is null || profile!.Persistence != persistenceMode ||
-                !registrations.TryAdd(profile.CanonicalName, registration))
+            if (profile is null)
+            {
+                throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
+            }
+            if (profile.Persistence != persistenceMode)
+            {
+                throw CliAuthException.PersistenceNotProvided();
+            }
+            if (!registrations.TryAdd(profile.CanonicalName, new Registration(profile)))
             {
                 throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
             }
@@ -54,10 +60,10 @@ internal sealed class SessionCoordinator
         {
             throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
         }
-        _lockTimeout = sessionLockTimeout ?? TimeSpan.FromSeconds(30);
+        _lockTimeout = sessionLeaseTimeout ?? TimeSpan.FromSeconds(30);
         if (_lockTimeout <= TimeSpan.Zero || _lockTimeout.TotalMilliseconds > int.MaxValue)
         {
-            throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
+            throw CliAuthException.LeaseTimeoutOutOfRange();
         }
         _profiles = registrations.ToFrozenDictionary(StringComparer.Ordinal);
         _profileOrder = [.. registrations.Values.OrderBy(entry => entry.Profile.CanonicalName, StringComparer.Ordinal)];

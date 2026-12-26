@@ -19,11 +19,22 @@ internal static class Setup
     {
         var services = new ServiceCollection();
         services.AddCliAuth(auth => auth
-            .AddProfile(new OidcProfile("bijecta-example", ProfileName, issuer, "bijecta-example-cli",
-                persistence: PersistenceMode.Protected,
-                // The example issuer is plain HTTP on the loopback address; real issuers must use HTTPS.
-                allowLoopbackHttp: true,
-                accessTokenEnvironmentVariable: TokenVariable))
+            .AddSettings(new CliAuthSettings
+            {
+                HostId = "bijecta-example",
+                Profiles =
+                {
+                    [ProfileName] = new()
+                    {
+                        Issuer = issuer.OriginalString,
+                        ClientId = "bijecta-example-cli",
+                        // The example issuer is plain HTTP on the loopback address; real issuers must use HTTPS.
+                        AllowLoopbackHttp = true,
+                        AccessTokenEnvironmentVariable = TokenVariable
+                    }
+                }
+            })
+            .RequirePersistence(PersistenceMode.Protected)
             .UseTokenStore(ProtectedStore(storageDirectory)));
         services.AddHttpClient(ApiClient, client => client.BaseAddress = api)
             .AddCliAuthHandler(ProfileName, api);

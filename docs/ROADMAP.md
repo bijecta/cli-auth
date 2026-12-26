@@ -5,7 +5,7 @@ project is going and what "done" means for each milestone. Detailed checklists f
 an active milestone live in their own plan file (as [storage-plan.md](storage-plan.md)
 did for storage); architecture choices live in [ADRs](decisions/).
 
-Last updated: 2026-12-25.
+Last updated: 2026-12-26.
 
 This file is the only place that records progress and verification; README and
 ARCHITECTURE describe the project and link here. Terms follow the [glossary](../GLOSSARY.md).
@@ -34,15 +34,14 @@ HTTP and DI layer, then the first preview.
   [ADR 0010](decisions/0010-provider-compatibility.md) and the compatibility table's
   "MFA request" cells. The Auth0 audience test is skipped until
   `CLIAUTH_AUTH0_AUDIENCE` is set in the `providers` environment.
-- Done (milestone 6, first part of Profile definition): Profile names ignore case,
-  and the Session key no longer covers callback settings or the expiry margin
-  ([ADR 0004](decisions/0004-authenticator-storage-and-profile-scope.md)). Sessions
-  from earlier development builds need one new login.
+- Done (milestone 6): Profile names ignore case, and tuning a Profile keeps its Session.
+- Done (milestone 6): one settings type for code and configuration, `HostId`, one
+  required persistence for the Host, and errors that name the option
+  ([ADR 0004](decisions/0004-authenticator-storage-and-profile-scope.md)).
   Verified on macOS with `net11.0`: the full solution's tests pass, the build has no
-  warnings, and AOT analysis is clean for all libraries. CI covers `net10.0` and the
-  other operating systems.
-- **Next action:** one Profile definition: one settings type for code and config,
-  `HostId` in place of `ApplicationId`, and errors that name the option.
+  warnings, and AOT analysis is clean. CI covers `net10.0`, the other operating systems,
+  and Keycloak.
+- **Next action:** an optional Profile name: a Host with one Profile can leave it out.
 
 ## Rules for every milestone
 
@@ -274,19 +273,20 @@ sessions, and scripts.
   (`Stored` or `Environment`) and `ExpiresAtUtc` is `DateTimeOffset?` (`null` only for
   environment tokens, documented as unknown, never valid forever), a deliberate pre-1.0
   breaking change; `StoredSession` rejects environment tokens, and Core's stored-token paths
-  read a guarded internal expiry ([core contracts](usage/core-contracts.md)).
-  `OidcProfile.AccessTokenEnvironmentVariable` is optional (non-empty, no `=` or NUL; not part
-  of the session key). When the variable holds a non-blank value, `GetAccessTokenAsync`
-  returns it trimmed as an environment token before any lock, store read, discovery, or
-  network call, and never refreshes or stores it; a blank value is ignored, a value with
-  inner whitespace or control characters is `InvalidRequest` without echoing it, and login
-  and logout are unaffected. `SessionStatusKind.EnvironmentOverride` (expiry, subject, and
-  issuer null) is returned before any lock or store read, so a storage error cannot mask the
-  override; a malformed value is that profile's `Error` entry in `list`. Recorded in
-  [ADR 0009](decisions/0009-silent-refresh.md), "Environment-variable override". Verified
-  locally (`Bijecta.CliAuth.slnx` and `Bijecta.CliAuth.IntegrationTests.slnx` build with 0
-  warnings; the full `Bijecta.CliAuth.slnx` suite passes on `net10.0` and `net11.0`; format
-  clean); hosted CI pending.
+  read a guarded internal expiry ([core contracts](usage/core-contracts.md)). The Profile
+  option `AccessTokenEnvironmentVariable` is optional (non-empty, no `=` or control
+  characters; not part of the session key). When the variable holds a non-blank value,
+  `GetAccessTokenAsync` returns it trimmed as an environment token before any lock, store
+  read, discovery, or network call, and never refreshes or stores it; a blank value is
+  ignored, a value with inner whitespace or control characters is `InvalidRequest` without
+  echoing it, and login and logout are unaffected. `SessionStatusKind.EnvironmentOverride`
+  (expiry, subject, and issuer null) is returned before any lock or store read, so a storage
+  error cannot mask the override; a malformed value is that profile's `Error` entry in
+  `list`. Recorded in [ADR 0009](decisions/0009-silent-refresh.md), "Environment-variable
+  override". Verified locally (`Bijecta.CliAuth.slnx` and
+  `Bijecta.CliAuth.IntegrationTests.slnx` build with 0 warnings; the full
+  `Bijecta.CliAuth.slnx` suite passes on `net10.0` and `net11.0`; format clean); hosted CI
+  pending.
 - [x] Token printing for scripts (`gh auth token` style), in the sample: `token --print`
   writes only the raw access token and a newline to stdout; the JSON line (expiry, scopes,
   `source`) goes to stderr, and exit codes are unchanged. Without `--print` the output is
@@ -409,9 +409,9 @@ on all three OSes.
 
 Packaging on its own branch, after milestones 3–5. In this order:
 
-- Profile definition. Done: Profile names ignore case, and tuning a
-  Profile keeps its Session. Next: one settings type for code and config, `HostId` in
-  place of `ApplicationId`, errors that name the option, and an optional Profile name.
+- Profile definition. Done: Profile names ignore case, tuning a Profile keeps its
+  Session, one settings type serves code and configuration, `HostId` names the Host,
+  and errors name the option. Next: an optional Profile name.
 - Key protector rules: write the deadlines, buffer copies, and zeroing of late keys
   once, behind the key protector interface, instead of in each platform store.
 - A protected selection package, `Bijecta.CliAuth.Storage.Protected` (decided
@@ -424,7 +424,8 @@ Packaging on its own branch, after milestones 3–5. In this order:
   own, and there is no plaintext fallback: a headless Linux user over SSH names plaintext
   explicitly. A macOS-only host can still reference `Storage.MacOS` alone. Record it as
   a "Platform selection package" section in [ADR 0011](decisions/0011-protected-storage.md).
-- Package metadata, license, security policy, and dependency review.
+- Package metadata, license, security policy, and dependency review. Extensions must
+  require exactly the same Core version.
 - Pack and smoke-test the packages from a clean consumer project (including an AOT
   consumer).
 - Publish a preview only with the maintainer's explicit approval.

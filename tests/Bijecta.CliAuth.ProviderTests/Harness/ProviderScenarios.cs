@@ -5,10 +5,12 @@ namespace Bijecta.CliAuth.ProviderTests.Harness;
 /// <summary>
 /// The standard scenarios behind each row of the compatibility table. A provider adds a sealed subclass naming its
 /// <see cref="ProviderDefinition"/> and <see cref="ILoginPage"/>; every scenario then runs, or skips with a stated reason
-/// (provider not configured, or a capability the definition declares absent). Only the public authenticator API is used.
+/// (provider not configured, or a capability the definition declares absent). Logins go through the public authenticator API; only
+/// the refresh scenario uses internals, to find the stored record.
 /// </summary>
 public abstract class ProviderScenarios(BrowserHost host, ITestOutputHelper output)
 {
+    private const string HostId = "cliauth-provider-tests";
     private const string ProfileName = "work";
 
     protected ITestOutputHelper Output => output;
@@ -23,10 +25,22 @@ public abstract class ProviderScenarios(BrowserHost host, ITestOutputHelper outp
     protected virtual ProviderSettings ResolveSettings() => ProviderEnvironment.Require(Definition);
 
     /// <summary>The profile for one client. Providers override this for options such as allowed endpoint origins.</summary>
-    protected virtual OidcProfile CreateProfile(ProviderSettings settings, string clientId) =>
-        new("cliauth-provider-tests", ProfileName, settings.Issuer, clientId, settings.Scopes, PersistenceMode.MemoryOnly,
-            new BrowserCallbackOptions(settings.CallbackPort), allowLoopbackHttp: settings.Issuer.Scheme == Uri.UriSchemeHttp,
-            refreshAhead: Definition.RefreshAhead);
+    protected virtual CliAuthProfileSettings CreateProfile(ProviderSettings settings, string clientId) => new()
+    {
+        Issuer = settings.Issuer.OriginalString,
+        ClientId = clientId,
+        Scopes = [.. settings.Scopes],
+        CallbackPort = settings.CallbackPort,
+        AllowLoopbackHttp = settings.Issuer.Scheme == Uri.UriSchemeHttp,
+        RefreshAheadSeconds = (int?)Definition.RefreshAhead?.TotalSeconds
+    };
+
+    /// <summary>The settings an authenticator takes for one profile.</summary>
+    private protected static CliAuthSettings Wrap(CliAuthProfileSettings profile) =>
+        new() { HostId = HostId, Profiles = { [ProfileName] = profile } };
+
+    private static SessionKey KeyFor(CliAuthProfileSettings profile) =>
+        SessionKey.ForProfile(ProfileDefinition.Validate(HostId, ProfileName, profile, PersistenceMode.MemoryOnly));
 
     [Fact(Timeout = 120_000)]
     public async Task BrowserLoginCachesTokenReportsStatusAndLogsOut()
@@ -34,7 +48,7 @@ public abstract class ProviderScenarios(BrowserHost host, ITestOutputHelper outp
         var ct = TestContext.Current.CancellationToken;
         var settings = ResolveSettings();
         await using var browser = await ProviderBrowser.CreateAsync(host, LoginPage, settings, ct);
-        var auth = new CliAuthenticator([CreateProfile(settings, settings.ClientId)], new MemoryTokenStore(), browser: browser);
+        var auth = new CliAuthenticator(Wrap(CreateProfile(settings, settings.ClientId)), new MemoryTokenStore(), PersistenceMode.MemoryOnly, browser: browser);
         var login = await LoginAsync(auth, new LoginOptions(), browser, ct);
         Assert.False(string.IsNullOrWhiteSpace(login.Subject));
         Assert.Equal(settings.Issuer.OriginalString, login.Issuer.OriginalString);
@@ -57,7 +71,7 @@ public abstract class ProviderScenarios(BrowserHost host, ITestOutputHelper outp
     {
         var ct = TestContext.Current.CancellationToken;
         var settings = ResolveSettings();
-        var auth = new CliAuthenticator([CreateProfile(settings, settings.DeviceClientId)], new MemoryTokenStore(),
+        var auth = new CliAuthenticator(Wrap(CreateProfile(settings, settings.DeviceClientId)), new MemoryTokenStore(), PersistenceMode.MemoryOnly,
             browser: new ForbiddenBrowser());
         var presented = 0;
         var login = await LoginAsync(auth, new LoginOptions(LoginFlow.Device, async (prompt, token) =>
@@ -85,8 +99,8 @@ public abstract class ProviderScenarios(BrowserHost host, ITestOutputHelper outp
         var clock = new ShiftedClock();
         var store = new MemoryTokenStore();
         var profile = CreateProfile(settings, settings.ClientId);
-        var key = SessionKey.ForProfile(profile);
-        var auth = new CliAuthenticator([profile], store, browser: browser, timeProvider: clock);
+        var key = KeyFor(profile);
+        var auth = new CliAuthenticator(Wrap(profile), store, PersistenceMode.MemoryOnly, browser: browser, timeProvider: clock);
         var login = await LoginAsync(auth, new LoginOptions(), browser, ct);
         var loggedIn = (await store.ReadAsync(key, ct))!;
         Assert.True(loggedIn.RefreshToken is not null,
@@ -139,7 +153,7 @@ public abstract class ProviderScenarios(BrowserHost host, ITestOutputHelper outp
         }
         await using var browser = await ProviderBrowser.CreateAsync(host, LoginPage, settings, ct);
         browser.Interaction = BrowserInteraction.DenyConsent;
-        var auth = new CliAuthenticator([CreateProfile(settings, settings.ConsentClientId!)], new MemoryTokenStore(), browser: browser);
+        var auth = new CliAuthenticator(Wrap(CreateProfile(settings, settings.ConsentClientId!)), new MemoryTokenStore(), PersistenceMode.MemoryOnly, browser: browser);
         var error = await Assert.ThrowsAsync<CliAuthException>(() => LoginAsync(auth, new LoginOptions(), browser, ct));
         Assert.Equal(AuthErrorCode.AccessDenied, error.ErrorCode);
         Assert.Equal(SessionStatusKind.None, (await auth.GetStatusAsync(ProfileName, ct)).Kind);
@@ -155,7 +169,7 @@ public abstract class ProviderScenarios(BrowserHost host, ITestOutputHelper outp
             Assert.Skip($"{Definition.Name} declares that a second login does not reuse the provider session.");
         }
         await using var browser = await ProviderBrowser.CreateAsync(host, LoginPage, settings, ct);
-        var auth = new CliAuthenticator([CreateProfile(settings, settings.ClientId)], new MemoryTokenStore(), browser: browser);
+        var auth = new CliAuthenticator(Wrap(CreateProfile(settings, settings.ClientId)), new MemoryTokenStore(), PersistenceMode.MemoryOnly, browser: browser);
         var first = await LoginAsync(auth, new LoginOptions(), browser, ct);
         await auth.LogoutAsync(ProfileName, new LogoutOptions(), ct);
         browser.Interaction = BrowserInteraction.ReuseSession;

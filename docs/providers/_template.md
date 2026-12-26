@@ -11,7 +11,7 @@ placeholders such as <tenant> and <client-id>. Cite the provider documentation y
 | Date tested | <YYYY-MM-DD> |
 | Provider version, plan, or tier | <self-hosted version, or SaaS plan> |
 | Library commit | <short hash> |
-| Hosted run | <link to the providers workflow run> |
+| Hosted status | [![<CI or Providers>](https://github.com/bijecta/cli-auth/actions/workflows/<ci or providers>.yml/badge.svg?branch=main)](https://github.com/bijecta/cli-auth/actions/workflows/<ci or providers>.yml), for the workflow that runs the provider |
 | Result | See the [compatibility table](README.md) |
 
 ## Prerequisites
@@ -61,14 +61,46 @@ How to enable the device grant, whether it needs a separate client, and the same
 - Refresh-token lifetime, idle timeout, and rotation settings, with the *None*, *Rotates*, or *Strict* behaviour
   observed by the tests.
 
-## `OidcProfile` settings
+## Profile settings
 
 The exact issuer to configure (it must match the discovery document's `issuer`), scopes, callback port, and
-`allowedEndpointOrigins` when discovery lists endpoints on another host than the issuer.
+`AllowedEndpointOrigins` when discovery lists endpoints on another host than the issuer. Give the C# block and the
+JSON block with the same values; the options are listed in [HTTP and DI](../usage/http-and-di.md#options).
+
+In code:
 
 ```csharp
-new OidcProfile("<application>", "<profile>", new Uri("<issuer>"), "<client-id>",
-    scopes: ["<scope>"], persistence: PersistenceMode.Plaintext);
+var settings = new CliAuthSettings
+{
+    HostId = "<host-id>",
+    Profiles =
+    {
+        ["<profile>"] = new()
+        {
+            Issuer = "<issuer>",
+            ClientId = "<client-id>",
+            Scopes = ["<scope>"]
+        }
+    }
+};
+```
+
+Or in configuration, under the section you pass to `AddSettings`
+(see [HTTP and DI](../usage/http-and-di.md#settings-from-configuration)):
+
+```json
+{
+  "Auth": {
+    "HostId": "<host-id>",
+    "Profiles": {
+      "<profile>": {
+        "Issuer": "<issuer>",
+        "ClientId": "<client-id>",
+        "Scopes": ["<scope>"]
+      }
+    }
+  }
+}
 ```
 
 ## Integration test variables

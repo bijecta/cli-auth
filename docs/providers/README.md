@@ -20,7 +20,9 @@ section 5).
 
 ### Legend
 
-- ✅ works, shown by a **hosted** CI run (linked below). A result from local runs only stays "not tested",
+- ✅ works, shown by a **hosted** CI run. The badge of the workflow that runs the provider shows the current
+  state: [CI](https://github.com/bijecta/cli-auth/actions/workflows/ci.yml) for Keycloak and Duende
+  IdentityServer, Providers (above) for Auth0 and Entra ID. A result from local runs only stays "not tested",
   with a note.
 - ⚠️ works with a documented limit (see the footnote and the guide).
 - ❌ does not work. The footnote says whether the provider does not support it, or the library fails.
@@ -60,10 +62,10 @@ the [guide](duende.md).
 <a id="auth0-3"></a>3. Auth0 (free plan, hosted tenant): browser, device, refresh with strict rotation (0 s
 overlap), and session reuse pass; consent denial is skipped (first-party applications get no consent screen).
 Auth0 needs a fixed registered callback port, and a token for your own API needs the `audience` parameter, which
-a profile sends through `additionalAuthorizationParameters` (the hosted check is pending). See the [guide](auth0.md).
+a profile sends through `AdditionalAuthorizationParameters` (the hosted check is pending). See the [guide](auth0.md).
 
 <a id="entra-4"></a>4. Microsoft Entra ID (free directory, single tenant): browser, device, refresh (*Rotates*), and
 session reuse pass; consent denial is skipped (admin consent). Only single-tenant issuers work, because the `common` and `organizations` issuers are
-templates. The device `verification_uri` is on another host and must be in `allowedEndpointOrigins`. Granted
+templates. The device `verification_uri` is on another host and must be in `AllowedEndpointOrigins`. Granted
 scopes that were not requested are ignored. The refresh test uses the early-refresh window because the 1 h ID
 token expires before the access token. See the [guide](entra.md).

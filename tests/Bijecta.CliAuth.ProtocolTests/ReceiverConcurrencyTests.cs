@@ -14,7 +14,7 @@ public sealed class ReceiverConcurrencyTests
     public async Task FourSlowConnectionsExpireAndReleaseSlotsForValidCallback()
     {
         var time = new ObservedTime();
-        await using var receiver = new LoopbackReceiver(new BrowserCallbackOptions(), new Uri(BrowserFixture.Issuer), time);
+        await using var receiver = new LoopbackReceiver(new BrowserCallbackOptions { Port = 0, Path = "/callback/" }, new Uri(BrowserFixture.Issuer), time);
         receiver.Start("test-state");
         var clients = new List<TcpClient>();
         try
@@ -40,7 +40,7 @@ public sealed class ReceiverConcurrencyTests
     [Fact]
     public async Task ConcurrentValidCallbacksHaveOnlyOneWinner()
     {
-        await using var receiver = new LoopbackReceiver(new BrowserCallbackOptions(), new Uri(BrowserFixture.Issuer), TimeProvider.System);
+        await using var receiver = new LoopbackReceiver(new BrowserCallbackOptions { Port = 0, Path = "/callback/" }, new Uri(BrowserFixture.Issuer), TimeProvider.System);
         receiver.Start("test-state");
         var replies = await Task.WhenAll(Enumerable.Range(1, 2).Select(Reply));
         Assert.Single(replies, r => r.Contains("200 OK", StringComparison.Ordinal));

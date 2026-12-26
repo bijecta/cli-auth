@@ -87,15 +87,48 @@ consent). Then run `status`, `token`, and `logout` with the same `--client-id bi
   refresh token but the old one stays usable (*Rotates*). With it on and **Refresh Token Max Reuse** at 0,
   reuse is rejected with `invalid_grant` (*Strict*). The hosted suite runs with strict rotation.
 
-## `OidcProfile` settings
+## Profile settings
 
 The issuer is the realm URL, exactly as discovery reports it: `https://<host>/realms/<realm>`. All endpoints
-live on the same origin, so `allowedEndpointOrigins` is not needed.
+live on the same origin, so `AllowedEndpointOrigins` is not needed. `CallbackPort` is the port you registered;
+43821 below is the fixture's.
+
+In code:
 
 ```csharp
-new OidcProfile("<application>", "<profile>", new Uri("https://<host>/realms/<realm>"), "<client-id>",
-    scopes: ["profile"], persistence: PersistenceMode.Plaintext,
-    callback: new BrowserCallbackOptions(port: 43821));
+var settings = new CliAuthSettings
+{
+    HostId = "<host-id>",
+    Profiles =
+    {
+        ["<profile>"] = new()
+        {
+            Issuer = "https://<host>/realms/<realm>",
+            ClientId = "<client-id>",
+            Scopes = ["profile"],
+            CallbackPort = 43821
+        }
+    }
+};
+```
+
+Or in configuration, under the section you pass to `AddSettings`
+(see [HTTP and DI](../usage/http-and-di.md#settings-from-configuration)):
+
+```json
+{
+  "Auth": {
+    "HostId": "<host-id>",
+    "Profiles": {
+      "<profile>": {
+        "Issuer": "https://<host>/realms/<realm>",
+        "ClientId": "<client-id>",
+        "Scopes": ["profile"],
+        "CallbackPort": 43821
+      }
+    }
+  }
+}
 ```
 
 ## Integration test variables

@@ -33,8 +33,8 @@ flowchart BT
 | `Bijecta.CliAuth.Storage.Windows` | Protected store (`DpapiTokenStore`): encrypted records, key in `store.key` protected with DPAPI |
 | `Bijecta.CliAuth.Extensions` | Optional DI registration and authenticated HTTP integration |
 
-The plaintext store is selected deliberately: the profile declares
-`PersistenceMode.Plaintext` and the host passes a `FileTokenStore`
+The plaintext store is selected deliberately: the host requires
+`PersistenceMode.Plaintext` and passes a `FileTokenStore`
 ([ADR 0008](docs/decisions/0008-plaintext-persistence-integration.md),
 [format](docs/usage/session-file-format.md)). Its leases follow
 [ADR 0006](docs/decisions/0006-cross-platform-session-locks.md), and logout deletes
@@ -99,16 +99,18 @@ selected token store and its matching lock provider. Profile names ignore case;
 duplicate names and incompatible persistence policies fail local configuration.
 Session keys isolate the profiles within that store.
 
-Direct construction uses CliAuthenticator with profiles, a store, an optional matching
-lock provider (which grants session leases), an optional browser, clock, and HTTP
-transport, and a bounded wait for a session lease. ITokenStore.PersistenceMode
-is a read-only, I/O-free declaration checked against every profile. A store exposing
-its own lock provider supplies the canonical one; a conflicting provider is rejected.
-Other custom stores require an explicit matching provider. `AddCliAuth` in Extensions
-composes the same authenticator through DI ([HTTP and DI](docs/usage/http-and-di.md)).
-There is no per-profile backend routing. Instances sharing a store must share its
-coordination domain. See
-[ADR 0004](docs/decisions/0004-authenticator-storage-and-profile-scope.md).
+A host describes itself once, as `CliAuthSettings`: its Host ID and its profiles,
+written in code or bound from configuration. Direct construction uses CliAuthenticator
+with these settings, a store, the required persistence (Protected unless the host says
+otherwise), an optional matching lock provider (which grants session leases), an
+optional browser, clock, and HTTP transport, and a bounded wait for a session lease.
+ITokenStore.PersistenceMode is a read-only, I/O-free declaration checked against the
+required persistence. A store exposing its own lock provider supplies the canonical one;
+a conflicting provider is rejected. Other custom stores require an explicit matching
+provider. `AddCliAuth` in Extensions composes the same authenticator through DI ([HTTP
+and DI](docs/usage/http-and-di.md)). There is no per-profile backend routing. Instances
+sharing a store must share its coordination domain. See [ADR
+0004](docs/decisions/0004-authenticator-storage-and-profile-scope.md).
 
 ## Initialization and login
 

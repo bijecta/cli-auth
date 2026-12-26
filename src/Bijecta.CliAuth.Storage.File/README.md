@@ -130,9 +130,8 @@ from the local macOS run. These tests do not simulate physical power failure.
 ## Use with CliAuthenticator
 
 ```csharp
-var profile = new OidcProfile("example.my-cli", "work", issuer, clientId, scopes,
-    persistence: PersistenceMode.Plaintext);
-var auth = new CliAuthenticator([profile], new FileTokenStore(storageDirectory));
+// settings is a CliAuthSettings with the Host ID and Profiles.
+var auth = new CliAuthenticator(settings, new FileTokenStore(storageDirectory), PersistenceMode.Plaintext);
 var sessions = await auth.ListSessionsAsync(cancellationToken);
 ```
 
