@@ -329,6 +329,31 @@ public sealed class ProfileDefinitionTests
         Assert.Equal("The token store does not provide the required persistence.", error.Message);
     }
 
+    [Fact]
+    public void TheRequiredPersistenceDefaultsToProtected()
+    {
+        var accepted = new CoordinatorTestData.Store(PersistenceMode.Protected);
+        _ = new CliAuthenticator(Valid(), accepted, sessionLocks: accepted.Inner);
+
+        var rejected = new CoordinatorTestData.Store(PersistenceMode.Plaintext);
+        var error = Assert.Throws<CliAuthException>(
+            () => new CliAuthenticator(Valid(), rejected, sessionLocks: rejected.Inner));
+
+        Assert.Equal(AuthErrorCode.InvalidConfiguration, error.ErrorCode);
+        Assert.Equal("The token store does not provide the required persistence.", error.Message);
+    }
+
+    [Fact]
+    public void EachAllowedOriginCountsOnceInCanonicalOrder()
+    {
+        var settings = Minimal();
+        settings.AllowedEndpointOrigins =
+            ["https://b.example.test", "https://A.example.test/", "https://a.example.test:443"];
+
+        Assert.Equal(["https://a.example.test", "https://b.example.test"],
+            Validated(settings).AllowedEndpointOrigins.Select(origin => origin.OriginalString));
+    }
+
     private static void AssertOption(string path, string problem, CliAuthSettings? settings)
     {
         var error = Assert.Throws<CliAuthException>(() => ProfileDefinition.Validate(settings, PersistenceMode.Protected));
