@@ -31,10 +31,9 @@ public sealed class Auth0Scenarios(BrowserHost host, ITestOutputHelper output) :
             Assert.Skip($"Set {AudienceVariable} to the identifier of an Auth0 API to run this test.");
         }
         await using var browser = await ProviderBrowser.CreateAsync(Host, LoginPage, settings, ct);
-        var profile = new OidcProfile("cliauth-provider-tests", "work", settings.Issuer, settings.ClientId, settings.Scopes,
-            PersistenceMode.MemoryOnly, new BrowserCallbackOptions(settings.CallbackPort), refreshAhead: Definition.RefreshAhead,
-            additionalAuthorizationParameters: [new("audience", audience)]);
-        var auth = new CliAuthenticator([profile], new MemoryTokenStore(), browser: browser);
+        var profile = CreateProfile(settings, settings.ClientId);
+        profile.AdditionalAuthorizationParameters = new() { ["audience"] = audience };
+        var auth = new CliAuthenticator(Wrap(profile), new MemoryTokenStore(), PersistenceMode.MemoryOnly, browser: browser);
         await LoginAsync(auth, new LoginOptions(), browser, ct);
         var access = await auth.GetAccessTokenAsync("work", ct);
         // The token is the API's, not this client's: read its claims without validating, only to see who it is for.

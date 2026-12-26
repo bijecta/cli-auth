@@ -26,9 +26,12 @@ public sealed class PublicBrowserTests
         Dictionary<string, string>? front = null;
         var requests = new List<string>();
         var server = ServeAsync();
-        var profile = new OidcProfile("public-test", "work", new Uri(issuer), "native-cli",
-            persistence: PersistenceMode.MemoryOnly, allowLoopbackHttp: true);
-        var auth = new CliAuthenticator([profile], new MemoryTokenStore(), browser: new Browser(async (uri, token) =>
+        var settings = new CliAuthSettings
+        {
+            HostId = "public-test",
+            Profiles = { ["work"] = new() { Issuer = issuer, ClientId = "native-cli", AllowLoopbackHttp = true } }
+        };
+        var auth = new CliAuthenticator(settings, new MemoryTokenStore(), PersistenceMode.MemoryOnly, browser: new Browser(async (uri, token) =>
         {
             front = BrowserFixture.Query(uri.Query);
             nonce = front["nonce"];

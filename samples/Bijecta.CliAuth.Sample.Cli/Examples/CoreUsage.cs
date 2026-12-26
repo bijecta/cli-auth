@@ -6,27 +6,26 @@ namespace Bijecta.CliAuth.Sample.Cli.Examples;
 // Compiled consumer examples. Browser and device login are implemented; refresh is deferred.
 internal static class CoreUsage
 {
-    internal static OidcProfile CreateDevelopmentProfile() => new(
-        applicationId: "example.my-cli",
-        profileName: "work",
-        issuer: new Uri("https://id.example.test"),
-        clientId: "my-cli",
-        scopes: ["api.read", "offline_access"],
-        persistence: PersistenceMode.MemoryOnly);
+    internal static CliAuthSettings CreateSettings() => new()
+    {
+        HostId = "example.my-cli",
+        Profiles =
+        {
+            ["work"] = new() { Issuer = "https://id.example.test", ClientId = "my-cli", Scopes = ["api.read", "offline_access"] }
+        }
+    };
 
     internal static MemoryTokenStore CreateDevelopmentStore() => new();
 
     internal static ICliAuthenticator CreateDevelopmentAuthenticator()
     {
         var store = CreateDevelopmentStore();
-        return new CliAuthenticator([CreateDevelopmentProfile()], store, sessionLocks: store);
+        return new CliAuthenticator(CreateSettings(), store, PersistenceMode.MemoryOnly, sessionLocks: store);
     }
 
-    // Persistent plaintext storage: both the profile and the store select it explicitly.
+    // Persistent plaintext storage: both the required persistence and the store select it explicitly.
     internal static ICliAuthenticator CreatePlaintextAuthenticator(string storageDirectory) => new CliAuthenticator(
-        [new OidcProfile("example.my-cli", "work", new Uri("https://id.example.test"), "my-cli",
-            ["api.read", "offline_access"], persistence: PersistenceMode.Plaintext)],
-        new FileTokenStore(storageDirectory));
+        CreateSettings(), new FileTokenStore(storageDirectory), PersistenceMode.Plaintext);
 
     internal static Task<IReadOnlyList<ProfileSessionStatus>> ListSessionsAsync(ICliAuthenticator auth, CancellationToken ct) =>
         auth.ListSessionsAsync(ct);

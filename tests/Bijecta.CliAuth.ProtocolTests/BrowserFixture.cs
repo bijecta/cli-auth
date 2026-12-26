@@ -37,7 +37,16 @@ internal sealed class BrowserFixture : HttpMessageHandler, ISystemBrowser
     internal string[]? Amr;
     internal DateTimeOffset? AuthTime;
     internal Uri? LastCallback;
-    internal OidcProfile Profile(int port = 0, IEnumerable<Uri>? origins = null) => new("protocol-tests", "work", new Uri(Issuer), ClientId, ["profile"], PersistenceMode.MemoryOnly, new BrowserCallbackOptions(port), allowedEndpointOrigins: origins);
+    internal CliAuthProfileSettings Settings(int port = 0, IEnumerable<Uri>? origins = null) => new()
+    {
+        Issuer = Issuer,
+        ClientId = ClientId,
+        Scopes = ["profile"],
+        CallbackPort = port,
+        AllowedEndpointOrigins = origins?.Select(origin => origin.OriginalString).ToArray()
+    };
+    internal OidcProfile Profile(int port = 0, IEnumerable<Uri>? origins = null) =>
+        ProfileDefinition.Validate("protocol-tests", "work", Settings(port, origins), PersistenceMode.MemoryOnly);
     internal BrowserAuthenticationProtocol Protocol() => new(Time, this);
     internal RefreshTokenProtocol RefreshProtocol() => new(Time, this);
     internal CliAuthenticator Auth(IAuthenticationProtocol? protocol = null, OidcProfile? profile = null) => new([profile ?? Profile()], Store, protocol ?? new AuthenticationProtocol(Time, this), browser: this, timeProvider: Time);

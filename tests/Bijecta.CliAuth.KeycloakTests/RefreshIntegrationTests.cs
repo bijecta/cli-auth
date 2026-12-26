@@ -14,9 +14,9 @@ public sealed class RefreshIntegrationTests(KeycloakFixture fixture, ITestOutput
         await using var browser = await PlaywrightSystemBrowser.CreateAsync(fixture);
         var clock = new ShiftedClock();
         var store = new MemoryTokenStore();
-        var profile = fixture.Profile();
-        var key = SessionKey.ForProfile(profile);
-        var auth = new CliAuthenticator([profile], store, browser: browser, timeProvider: clock);
+        var settings = fixture.Settings();
+        var key = KeycloakFixture.Key(settings);
+        var auth = new CliAuthenticator(settings, store, PersistenceMode.MemoryOnly, browser: browser, timeProvider: clock);
         LoginResult login;
         try { login = await auth.LoginAsync("work", new LoginOptions(), ct); }
         catch

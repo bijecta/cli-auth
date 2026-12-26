@@ -14,6 +14,8 @@ public sealed class ProfileDefinitionTests
         ["HostId null"] = new(s => s.HostId = null, "HostId", ConfigurationProblem.Required),
         ["HostId blank"] = new(s => s.HostId = " ", "HostId", ConfigurationProblem.Identifier),
         ["HostId surrogate"] = new(s => s.HostId = "\ud800", "HostId", ConfigurationProblem.Identifier),
+        ["HostId empty"] = new(s => s.HostId = "", "HostId", ConfigurationProblem.Identifier),
+        ["HostId control"] = new(s => s.HostId = "bad\nname", "HostId", ConfigurationProblem.Identifier),
         ["no Profiles"] = new(s => s.Profiles.Clear(), "Profiles", ConfigurationProblem.NoProfiles),
         ["duplicate"] = new(s => s.Profiles["Work"] = Minimal(), "Profiles:Work", ConfigurationProblem.DuplicateProfile),
         ["unsafe name"] = new(s => s.Profiles["bad\nname"] = Minimal(), "Profiles:#2", ConfigurationProblem.Identifier),
@@ -23,6 +25,15 @@ public sealed class ProfileDefinitionTests
         ["Issuer text"] = Option(p => p.Issuer = "not a url", "Issuer", ConfigurationProblem.Issuer),
         ["Issuer http"] = Option(p => p.Issuer = "http://id.example.test", "Issuer", ConfigurationProblem.Issuer),
         ["Issuer query"] = Option(p => p.Issuer = "https://id.example.test?q=1", "Issuer", ConfigurationProblem.Issuer),
+        ["Issuer empty query"] = Option(p => p.Issuer = "https://id.example.test?", "Issuer", ConfigurationProblem.Issuer),
+        ["Issuer fragment"] = Option(p => p.Issuer = "https://id.example.test#f", "Issuer", ConfigurationProblem.Issuer),
+        ["Issuer user info"] = Option(p => p.Issuer = "https://user:password@id.example.test",
+            "Issuer", ConfigurationProblem.Issuer),
+        ["Issuer ftp"] = Option(p => p.Issuer = "ftp://id.example.test", "Issuer", ConfigurationProblem.Issuer),
+        ["Issuer loopback without opt-in"] = Option(p => p.Issuer = "http://127.0.0.1:8080",
+            "Issuer", ConfigurationProblem.Issuer),
+        ["Issuer private address"] = Option(p => { p.Issuer = "http://10.0.0.1:8080"; p.AllowLoopbackHttp = true; },
+            "Issuer", ConfigurationProblem.IssuerOrLoopback),
         ["Issuer localhost"] = Option(p => { p.Issuer = "http://localhost:8080"; p.AllowLoopbackHttp = true; },
             "Issuer", ConfigurationProblem.IssuerOrLoopback),
         ["Issuer text with loopback"] = Option(p => { p.Issuer = "not a url"; p.AllowLoopbackHttp = true; },
@@ -31,12 +42,20 @@ public sealed class ProfileDefinitionTests
         ["ClientId blank"] = Option(p => p.ClientId = " ", "ClientId", ConfigurationProblem.Identifier),
         ["Scopes space"] = Option(p => p.Scopes = ["a b"], "Scopes", ConfigurationProblem.Scopes),
         ["Scopes null entry"] = Option(p => p.Scopes = [null!], "Scopes", ConfigurationProblem.Scopes),
+        ["Scopes empty"] = Option(p => p.Scopes = [""], "Scopes", ConfigurationProblem.Scopes),
+        ["Scopes blank"] = Option(p => p.Scopes = [" "], "Scopes", ConfigurationProblem.Scopes),
+        ["Scopes newline"] = Option(p => p.Scopes = ["api\nread"], "Scopes", ConfigurationProblem.Scopes),
+        ["Scopes backslash"] = Option(p => p.Scopes = ["api\\read"], "Scopes", ConfigurationProblem.Scopes),
+        ["Scopes quote"] = Option(p => p.Scopes = ["api\"read"], "Scopes", ConfigurationProblem.Scopes),
+        ["Scopes non-ASCII"] = Option(p => p.Scopes = ["café"], "Scopes", ConfigurationProblem.Scopes),
         ["port low"] = Option(p => p.CallbackPort = -1, "CallbackPort", ConfigurationProblem.CallbackPort),
         ["port high"] = Option(p => p.CallbackPort = 65536, "CallbackPort", ConfigurationProblem.CallbackPort),
         ["path no slash"] = Option(p => p.CallbackPath = "/callback", "CallbackPath", ConfigurationProblem.CallbackPath),
         ["path double slash"] = Option(p => p.CallbackPath = "//callback/", "CallbackPath", ConfigurationProblem.CallbackPath),
         ["path escape"] = Option(p => p.CallbackPath = "/%2fcallback/", "CallbackPath", ConfigurationProblem.CallbackPath),
         ["path dots"] = Option(p => p.CallbackPath = "/../callback/", "CallbackPath", ConfigurationProblem.CallbackPath),
+        ["path relative"] = Option(p => p.CallbackPath = "callback/", "CallbackPath", ConfigurationProblem.CallbackPath),
+        ["path query"] = Option(p => p.CallbackPath = "/callback/?query", "CallbackPath", ConfigurationProblem.CallbackPath),
         ["origin with path"] = Option(p => p.AllowedEndpointOrigins = ["https://x.test/path"],
             "AllowedEndpointOrigins", ConfigurationProblem.Origins),
         ["origin relative"] = Option(p => p.AllowedEndpointOrigins = ["x"], "AllowedEndpointOrigins", ConfigurationProblem.Origins),
@@ -45,14 +64,28 @@ public sealed class ProfileDefinitionTests
         ["margin high"] = Option(p => p.ExpiryMarginSeconds = 301, "ExpiryMarginSeconds", ConfigurationProblem.ExpiryMargin),
         ["refresh low"] = Option(p => p.RefreshAheadSeconds = 59, "RefreshAheadSeconds", ConfigurationProblem.RefreshAhead),
         ["refresh high"] = Option(p => p.RefreshAheadSeconds = 1801, "RefreshAheadSeconds", ConfigurationProblem.RefreshAhead),
+        ["refresh below margin"] = Option(p => { p.ExpiryMarginSeconds = 120; p.RefreshAheadSeconds = 119; },
+            "RefreshAheadSeconds", ConfigurationProblem.RefreshAhead),
         ["max age low"] = Option(p => p.MaxAgeSeconds = -1, "MaxAgeSeconds", ConfigurationProblem.MaxAge),
         ["max age high"] = Option(p => p.MaxAgeSeconds = 2592001, "MaxAgeSeconds", ConfigurationProblem.MaxAge),
         ["variable empty"] = Option(p => p.AccessTokenEnvironmentVariable = "",
             "AccessTokenEnvironmentVariable", ConfigurationProblem.EnvironmentVariable),
         ["variable equals"] = Option(p => p.AccessTokenEnvironmentVariable = "A=B",
             "AccessTokenEnvironmentVariable", ConfigurationProblem.EnvironmentVariable),
+        ["variable NUL"] = Option(p => p.AccessTokenEnvironmentVariable = "A\0B",
+            "AccessTokenEnvironmentVariable", ConfigurationProblem.EnvironmentVariable),
         ["acr space"] = Option(p => p.AcrValues = ["a b"], "AcrValues", ConfigurationProblem.AcrValues),
+        ["acr empty"] = Option(p => p.AcrValues = ["ok", ""], "AcrValues", ConfigurationProblem.AcrValues),
+        ["acr tab"] = Option(p => p.AcrValues = ["ok", "a\tb"], "AcrValues", ConfigurationProblem.AcrValues),
         ["claims array"] = Option(p => p.ClaimsRequest = "[]", "ClaimsRequest", ConfigurationProblem.ClaimsRequest),
+        ["claims text"] = Option(p => p.ClaimsRequest = "not json", "ClaimsRequest", ConfigurationProblem.ClaimsRequest),
+        ["claims unclosed"] = Option(p => p.ClaimsRequest = "{", "ClaimsRequest", ConfigurationProblem.ClaimsRequest),
+        ["claims empty"] = Option(p => p.ClaimsRequest = "", "ClaimsRequest", ConfigurationProblem.ClaimsRequest),
+        ["claims two objects"] = Option(p => p.ClaimsRequest = "{} {}", "ClaimsRequest", ConfigurationProblem.ClaimsRequest),
+        ["claims trailing comma"] = Option(p => p.ClaimsRequest = "{\"a\":1,}",
+            "ClaimsRequest", ConfigurationProblem.ClaimsRequest),
+        ["claims over 8 KiB"] = Option(p => p.ClaimsRequest = ClaimsOfLength(8193),
+            "ClaimsRequest", ConfigurationProblem.ClaimsRequest),
         ["parameter reserved"] = Option(p => p.AdditionalAuthorizationParameters = new() { ["client_id"] = "x" },
             "AdditionalAuthorizationParameters", ConfigurationProblem.Parameters),
         ["parameter blank"] = Option(p => p.AdditionalAuthorizationParameters = new() { ["audience"] = " " },
@@ -66,7 +99,7 @@ public sealed class ProfileDefinitionTests
     {
         var profile = Assert.Single(ProfileDefinition.Validate(Valid(), PersistenceMode.Protected));
 
-        Assert.Equal("my-cli", profile.ApplicationId);
+        Assert.Equal("my-cli", profile.HostId);
         Assert.Equal("work", profile.ProfileName);
         Assert.Equal("https://id.example.test", profile.Issuer.OriginalString);
         Assert.Equal(PersistenceMode.Protected, profile.Persistence);
@@ -77,6 +110,93 @@ public sealed class ProfileDefinitionTests
         Assert.Equal("/callback/", profile.Callback.Path);
         Assert.Equal(["openid"], profile.Scopes);
         Assert.Null(profile.MaxAge);
+        Assert.Null(profile.AccessTokenEnvironmentVariable);
+        Assert.Null(profile.ClaimsRequest);
+        Assert.Empty(profile.AcrValues);
+        Assert.Empty(profile.AdditionalAuthorizationParameters);
+    }
+
+    [Fact]
+    public void ScopesAreDistinctSortedCaseSensitiveAndReadOnly()
+    {
+        var settings = Minimal();
+        settings.Scopes = ["api.read", "api.read", "API.read"];
+
+        var profile = Validated(settings);
+        settings.Scopes[0] = "admin";
+
+        Assert.Equal(["API.read", "api.read", "openid"], profile.Scopes);
+        Assert.Throws<NotSupportedException>(() => ((IList<string>)profile.Scopes).Add("admin"));
+    }
+
+    [Theory]
+    [InlineData(null, 60, 60)]
+    [InlineData(null, 1800, 1800)]
+    // The default early margin is never below the largest allowed expiry margin.
+    [InlineData(300, null, 300)]
+    public void AcceptsTheEarlyRefreshBounds(int? margin, int? refreshAhead, int expected)
+    {
+        var settings = Minimal();
+        settings.ExpiryMarginSeconds = margin;
+        settings.RefreshAheadSeconds = refreshAhead;
+
+        Assert.Equal(TimeSpan.FromSeconds(expected), Validated(settings).RefreshAhead);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2592000)]
+    public void AcceptsTheMaxAgeBounds(int seconds)
+    {
+        var settings = Minimal();
+        settings.MaxAgeSeconds = seconds;
+
+        Assert.Equal(TimeSpan.FromSeconds(seconds), Validated(settings).MaxAge);
+    }
+
+    [Fact]
+    public void AcceptsAClaimsRequestOf8KiB()
+    {
+        var settings = Minimal();
+        settings.ClaimsRequest = ClaimsOfLength(8192);
+
+        Assert.Equal(8192, settings.ClaimsRequest.Length);
+        Assert.Equal(settings.ClaimsRequest, Validated(settings).ClaimsRequest);
+    }
+
+    [Theory]
+    [InlineData("client_id")]
+    [InlineData("redirect_uri")]
+    [InlineData("response_type")]
+    [InlineData("scope")]
+    [InlineData("state")]
+    [InlineData("nonce")]
+    [InlineData("code_challenge")]
+    [InlineData("code_challenge_method")]
+    [InlineData("prompt")]
+    [InlineData("login_hint")]
+    [InlineData("acr_values")]
+    [InlineData("max_age")]
+    [InlineData("claims")]
+    [InlineData("grant_type")]
+    [InlineData("code")]
+    [InlineData("code_verifier")]
+    [InlineData("refresh_token")]
+    [InlineData("device_code")]
+    [InlineData("request")]
+    [InlineData("request_uri")]
+    [InlineData("client_secret")]
+    [InlineData("client_assertion")]
+    [InlineData("client_assertion_type")]
+    [InlineData("")]
+    [InlineData("a b")]
+    [InlineData("a&b")]
+    public void RejectsReservedOrMalformedParameterNames(string name)
+    {
+        var settings = Valid();
+        settings.Profiles["work"].AdditionalAuthorizationParameters = new() { [name] = "value" };
+
+        AssertOption("Profiles:work:AdditionalAuthorizationParameters", ConfigurationProblem.Parameters, settings);
     }
 
     [Fact]
@@ -84,7 +204,7 @@ public sealed class ProfileDefinitionTests
     {
         var profile = Assert.Single(ProfileDefinition.Validate(Full(), PersistenceMode.Plaintext));
 
-        Assert.Equal("my-cli", profile.ApplicationId);
+        Assert.Equal("my-cli", profile.HostId);
         Assert.Equal("work", profile.ProfileName);
         Assert.Equal("http://127.0.0.1:8080/Realm", profile.Issuer.OriginalString);
         Assert.Equal("client", profile.ClientId);
@@ -119,7 +239,7 @@ public sealed class ProfileDefinitionTests
     {
         var profile = ProfileDefinition.Validate("my-cli", "work", Minimal(), PersistenceMode.Protected);
 
-        Assert.Equal("my-cli", profile.ApplicationId);
+        Assert.Equal("my-cli", profile.HostId);
         Assert.Equal("work", profile.ProfileName);
         var error = Assert.Throws<CliAuthException>(
             () => ProfileDefinition.Validate("my-cli", "work", new(), PersistenceMode.Protected));
@@ -188,7 +308,7 @@ public sealed class ProfileDefinitionTests
         options.AdditionalAuthorizationParameters!["audience"] = "changed";
         settings.Profiles.Clear();
 
-        Assert.Equal("my-cli", profile.ApplicationId);
+        Assert.Equal("my-cli", profile.HostId);
         Assert.Equal(["api.read", "openid"], profile.Scopes);
         Assert.Equal("https://api.example.test", Assert.Single(profile.AllowedEndpointOrigins).GetLeftPart(UriPartial.Authority));
         Assert.Equal(["urn:mfa"], profile.AcrValues);
@@ -218,6 +338,12 @@ public sealed class ProfileDefinitionTests
         Assert.Equal(AuthErrorCode.InvalidConfiguration, error.ErrorCode);
         Assert.Null(error.InnerException);
     }
+
+    private static OidcProfile Validated(CliAuthProfileSettings settings) =>
+        ProfileDefinition.Validate("my-cli", "work", settings, PersistenceMode.Protected);
+
+    // A JSON object of exactly this many ASCII bytes.
+    private static string ClaimsOfLength(int length) => "{\"x\":\"" + new string('a', length - 8) + "\"}";
 
     private static Case Option(Action<CliAuthProfileSettings> change, string option, string problem) =>
         new(s => change(s.Profiles["work"]), $"Profiles:work:{option}", problem);

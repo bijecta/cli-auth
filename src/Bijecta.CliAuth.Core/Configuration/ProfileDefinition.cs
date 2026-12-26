@@ -76,8 +76,7 @@ internal static class ProfileDefinition
         var callbackPath = Option($"{path}:CallbackPath", ConfigurationProblem.CallbackPath,
             () => ContractValidation.CallbackPath(options.CallbackPath ?? "/callback/"));
         var origins = Option($"{path}:AllowedEndpointOrigins", ConfigurationProblem.Origins,
-            () => (options.AllowedEndpointOrigins ?? [])
-                .Select(origin => ContractValidation.Origin(Absolute(origin), loopback)).ToArray());
+            () => Origins(options.AllowedEndpointOrigins, loopback));
         var margin = Option($"{path}:ExpiryMarginSeconds", ConfigurationProblem.ExpiryMargin,
             () => ContractValidation.ExpiryMargin(Seconds(options.ExpiryMarginSeconds)));
         var refreshAhead = Option($"{path}:RefreshAheadSeconds", ConfigurationProblem.RefreshAhead,
@@ -93,9 +92,38 @@ internal static class ProfileDefinition
         var parameters = Option($"{path}:AdditionalAuthorizationParameters", ConfigurationProblem.Parameters,
             () => ContractValidation.AuthorizationParameters(options.AdditionalAuthorizationParameters));
 
-        return new OidcProfile(hostId, name, issuer, clientId, scopes, persistence,
-            new BrowserCallbackOptions(port, callbackPath), loopback, margin, origins, refreshAhead, variable, acrValues,
-            maxAge, claims, parameters);
+        return new OidcProfile
+        {
+            HostId = hostId,
+            ProfileName = name,
+            Issuer = issuer,
+            ClientId = clientId,
+            Scopes = scopes,
+            Persistence = persistence,
+            Callback = new BrowserCallbackOptions { Port = port, Path = callbackPath },
+            AllowLoopbackHttp = loopback,
+            AllowedEndpointOrigins = origins,
+            ExpiryMargin = margin,
+            RefreshAhead = refreshAhead,
+            AccessTokenEnvironmentVariable = variable,
+            AcrValues = acrValues,
+            MaxAge = maxAge,
+            ClaimsRequest = claims,
+            AdditionalAuthorizationParameters = parameters
+        };
+    }
+
+    // Each origin is checked, then kept once in its canonical form, sorted, so order and spelling do not matter.
+    private static IReadOnlyList<Uri> Origins(string[]? origins, bool allowLoopbackHttp)
+    {
+        var result = new SortedDictionary<string, Uri>(StringComparer.Ordinal);
+        foreach (var text in origins ?? [])
+        {
+            var canonical = ContractValidation.Origin(Absolute(text), allowLoopbackHttp).GetLeftPart(UriPartial.Authority);
+            result[canonical] = new Uri(canonical);
+        }
+
+        return Array.AsReadOnly(result.Values.ToArray());
     }
 
     private static string Required(string path, string? value) =>

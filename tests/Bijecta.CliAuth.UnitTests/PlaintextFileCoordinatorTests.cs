@@ -16,16 +16,16 @@ public sealed class PlaintextFileCoordinatorTests
         using var location = new TestDirectory();
         var store = new FileTokenStore(location.Path);
         Assert.Equal(PersistenceMode.Plaintext, store.PersistenceMode);
-        _ = new CliAuthenticator([Plaintext()], store);
+        _ = new CliAuthenticator([Plaintext()], store, new Protocol());
         Assert.False(Directory.Exists(location.Path));
         foreach (var mismatch in new[] { PersistenceMode.MemoryOnly, PersistenceMode.Protected })
         {
-            AssertConfiguration(() => new CliAuthenticator([Profile(persistence: mismatch)], store));
+            AssertConfiguration(() => new CliAuthenticator([Profile(persistence: mismatch)], store, new Protocol()));
         }
-        AssertConfiguration(() => new CliAuthenticator([Plaintext(), Profile("other")], store));
-        AssertConfiguration(() => new CliAuthenticator([Plaintext()], new MemoryTokenStore()));
+        AssertConfiguration(() => new CliAuthenticator([Plaintext(), Profile("other")], store, new Protocol()));
+        AssertConfiguration(() => new CliAuthenticator([Plaintext()], new MemoryTokenStore(), new Protocol()));
         // The store's own lease domain is canonical; a different lock provider is rejected.
-        AssertConfiguration(() => new CliAuthenticator([Plaintext()], store, new MemoryTokenStore()));
+        AssertConfiguration(() => new CliAuthenticator([Plaintext()], store, new Protocol(), new MemoryTokenStore()));
     }
 
     [Fact]

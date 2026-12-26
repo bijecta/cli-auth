@@ -8,16 +8,34 @@ internal static class CoreTestData
 
     internal static OidcProfile Profile(string application = "sample.cli", string name = "work",
         string issuer = "https://issuer.example.test", string client = "sample-client",
-        IEnumerable<string>? scopes = null, BrowserCallbackOptions? callback = null,
+        IEnumerable<string>? scopes = null, int? callbackPort = null, string? callbackPath = null,
         bool allowLoopbackHttp = false, TimeSpan? margin = null,
         PersistenceMode persistence = PersistenceMode.MemoryOnly, TimeSpan? refreshAhead = null,
         string? tokenVariable = null, IEnumerable<string>? acrValues = null, TimeSpan? maxAge = null,
         string? claims = null, IEnumerable<KeyValuePair<string, string>>? parameters = null,
         IEnumerable<Uri>? origins = null) =>
-        new(application, name, new Uri(issuer), client, scopes, persistence, callback, allowLoopbackHttp, margin,
-            refreshAhead: refreshAhead, accessTokenEnvironmentVariable: tokenVariable,
-            acrValues: acrValues, maxAge: maxAge, claimsRequest: claims, additionalAuthorizationParameters: parameters,
-            allowedEndpointOrigins: origins);
+        ProfileDefinition.Validate(application, name, new CliAuthProfileSettings
+        {
+            Issuer = issuer,
+            ClientId = client,
+            Scopes = scopes?.ToArray(),
+            CallbackPort = callbackPort,
+            CallbackPath = callbackPath,
+            AllowLoopbackHttp = allowLoopbackHttp,
+            AllowedEndpointOrigins = origins?.Select(origin => origin.OriginalString).ToArray(),
+            ExpiryMarginSeconds = WholeSeconds(margin),
+            RefreshAheadSeconds = WholeSeconds(refreshAhead),
+            AccessTokenEnvironmentVariable = tokenVariable,
+            AcrValues = acrValues?.ToArray(),
+            MaxAgeSeconds = WholeSeconds(maxAge),
+            ClaimsRequest = claims,
+            AdditionalAuthorizationParameters = parameters?.ToDictionary()
+        }, persistence);
+
+    // The settings hold whole seconds; a fraction must not be truncated silently.
+    private static int? WholeSeconds(TimeSpan? value) => value is not { } time ? null
+        : time.Ticks % TimeSpan.TicksPerSecond == 0 ? checked((int)(time.Ticks / TimeSpan.TicksPerSecond))
+        : throw new ArgumentException("Only whole seconds can be expressed.", nameof(value));
 
     internal static StoredSession Session(DateTimeOffset? expiry = null, string? refresh = "synthetic-refresh",
         SessionLifecycleState state = SessionLifecycleState.Active, long generation = 0) =>

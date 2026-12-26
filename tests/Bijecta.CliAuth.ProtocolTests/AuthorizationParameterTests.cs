@@ -9,11 +9,16 @@ public sealed class AuthorizationParameterTests
     private const string Claims = "{\"id_token\":{}}";
     private static readonly string[] NewKeys = ["acr_values", "max_age", "claims", "audience"];
 
-    private static OidcProfile Profile(bool defaults = true) => new("protocol-tests", "work", new Uri(BrowserFixture.Issuer),
-        BrowserFixture.ClientId, ["profile"], PersistenceMode.MemoryOnly,
-        acrValues: defaults ? ["a", "b"] : null, maxAge: defaults ? TimeSpan.FromSeconds(300) : null,
-        claimsRequest: defaults ? Claims : null,
-        additionalAuthorizationParameters: defaults ? [new("audience", Audience)] : null);
+    private static OidcProfile Profile(bool defaults = true) => ProfileDefinition.Validate("protocol-tests", "work", new CliAuthProfileSettings
+    {
+        Issuer = BrowserFixture.Issuer,
+        ClientId = BrowserFixture.ClientId,
+        Scopes = ["profile"],
+        AcrValues = defaults ? ["a", "b"] : null,
+        MaxAgeSeconds = defaults ? 300 : null,
+        ClaimsRequest = defaults ? Claims : null,
+        AdditionalAuthorizationParameters = defaults ? new() { ["audience"] = Audience } : null
+    }, PersistenceMode.MemoryOnly);
 
     // A fixture whose ID tokens satisfy the profile's requested acr and max_age.
     private static BrowserFixture Satisfying(string acr = "a", bool device = false) => new()

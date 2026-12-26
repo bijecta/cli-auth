@@ -91,9 +91,28 @@ public sealed class KeycloakFixture : IAsyncLifetime
         }
     }
 
-    internal OidcProfile Profile(string clientId = ClientId) => new("cliauth-integration", "work", Issuer, clientId,
-        clientId == ClientId ? null : ["profile"], PersistenceMode.MemoryOnly,
-        new BrowserCallbackOptions(CallbackPort), allowLoopbackHttp: true);
+    private const string HostId = "cliauth-integration";
+    internal const string ProfileName = "work";
+
+    internal CliAuthSettings Settings(string clientId = ClientId) => new()
+    {
+        HostId = HostId,
+        Profiles =
+        {
+            [ProfileName] = new()
+            {
+                Issuer = Issuer.OriginalString,
+                ClientId = clientId,
+                Scopes = clientId == ClientId ? null : ["profile"],
+                CallbackPort = CallbackPort,
+                AllowLoopbackHttp = true
+            }
+        }
+    };
+
+    // The key under which an authenticator built from these settings with MemoryOnly keeps its Session.
+    internal static SessionKey Key(CliAuthSettings settings) => SessionKey.ForProfile(
+        ProfileDefinition.Validate(HostId, ProfileName, settings.Profiles[ProfileName], PersistenceMode.MemoryOnly));
 
     private JsonObject BuildRealm()
     {

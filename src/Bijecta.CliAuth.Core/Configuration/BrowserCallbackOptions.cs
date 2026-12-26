@@ -1,21 +1,14 @@
 namespace Bijecta.CliAuth.Core;
 
-/// <summary>Settings for an IPv4-literal loopback browser callback.</summary>
-public sealed class BrowserCallbackOptions
+// Where the browser login callback listens. ProfileDefinition validates the values and supplies the defaults.
+internal sealed class BrowserCallbackOptions
 {
-    /// <summary>Creates callback settings; port zero requests an OS-assigned port.</summary>
-    public BrowserCallbackOptions(int port = 0, string path = "/callback/")
-    {
-        Port = ContractValidation.CallbackPort(port);
-        Path = ContractValidation.CallbackPath(path);
-    }
+    // The only supported listener address for the initial browser flow.
+    internal string Address => "127.0.0.1";
 
-    /// <summary>The only supported listener address for the initial browser flow.</summary>
-    public string Address => "127.0.0.1";
+    // Zero requests an OS-assigned port.
+    internal required int Port { get; init; }
 
-    /// <summary>The configured port, or zero for dynamic binding.</summary>
-    public int Port { get; }
-
-    /// <summary>The exact callback path, including a trailing slash.</summary>
-    public string Path { get; }
+    // The exact callback path, including a trailing slash.
+    internal required string Path { get; init; }
 }

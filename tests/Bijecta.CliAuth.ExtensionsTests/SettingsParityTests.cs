@@ -144,8 +144,7 @@ public sealed class SettingsParityTests
             ["sessionLeaseTimeout"] = nameof(CliAuthBuilder.UseSessionLeaseTimeout),
             ["httpMessageHandler"] = nameof(CliAuthBuilder.UseHttpMessageHandler)
         };
-        var constructor = Assert.Single(typeof(CliAuthenticator).GetConstructors(),
-            c => c.GetParameters()[0].ParameterType == typeof(CliAuthSettings));
+        var constructor = Assert.Single(typeof(CliAuthenticator).GetConstructors());
         var methods = typeof(CliAuthBuilder).GetMethods(BindingFlags.Public | BindingFlags.Instance)
             .Select(m => m.Name).ToHashSet();
 

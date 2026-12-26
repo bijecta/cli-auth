@@ -89,7 +89,7 @@ public sealed class DeviceIntegrationTests(KeycloakFixture fixture, ITestOutputH
     }
 
     private CliAuthenticator Create(string clientId) =>
-        new([fixture.Profile(clientId)], new MemoryTokenStore(), browser: new ForbiddenBrowser());
+        new(fixture.Settings(clientId), new MemoryTokenStore(), PersistenceMode.MemoryOnly, browser: new ForbiddenBrowser());
 
     private sealed class ForbiddenBrowser : ISystemBrowser
     {

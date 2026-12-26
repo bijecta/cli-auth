@@ -9,3 +9,10 @@ using System.Runtime.CompilerServices;
 
 // Extensions reports binding errors with Core's fixed messages; the two packages ship at the same version.
 [assembly: InternalsVisibleTo("Bijecta.CliAuth.Extensions")]
+
+// These tests read the Session key of the settings they use, to inspect the stored record.
+[assembly: InternalsVisibleTo("Bijecta.CliAuth.ProcessTests")]
+
+[assembly: InternalsVisibleTo("Bijecta.CliAuth.KeycloakTests")]
+
+[assembly: InternalsVisibleTo("Bijecta.CliAuth.ProviderTests")]
