@@ -21,7 +21,7 @@ public sealed class CliAuthProfileSettings
     /// Requested scopes: case-sensitive names without spaces, quotes, or backslashes. <c>openid</c> is always included
     /// and is the default.
     /// </summary>
-    public string[]? Scopes { get; set; }
+    public IReadOnlyList<string>? Scopes { get; set; }
 
     /// <summary>
     /// The loopback port of the browser login callback on <c>127.0.0.1</c>, from 0 to 65535. The default, 0, requests an
@@ -42,7 +42,7 @@ public sealed class CliAuthProfileSettings
     /// Additional trusted origins for discovered endpoints: absolute HTTPS origins without a path. The issuer origin is
     /// implicit. None by default.
     /// </summary>
-    public string[]? AllowedEndpointOrigins { get; set; }
+    public IReadOnlyList<string>? AllowedEndpointOrigins { get; set; }
 
     /// <summary>
     /// The conservative margin for cached-token availability, in seconds from 0 to 300 (default 60). Not part of the
@@ -71,7 +71,7 @@ public sealed class CliAuthProfileSettings
     /// Default <c>acr_values</c> for browser and device login, in preference order (none by default). Each entry is one
     /// non-empty token without whitespace. A login's own values replace these. Not part of the session key.
     /// </summary>
-    public string[]? AcrValues { get; set; }
+    public IReadOnlyList<string>? AcrValues { get; set; }
 
     /// <summary>
     /// Default <c>max_age</c> for browser and device login, in seconds from 0 to 2592000 (30 days); unset sends none. A
@@ -89,8 +89,9 @@ public sealed class CliAuthProfileSettings
     /// <summary>
     /// Extra name/value pairs, such as Auth0's <c>audience</c>, sent on the authorization and device authorization
     /// requests and on the device and refresh token requests (none by default). Names are URL-safe and not one the
-    /// library owns; values are non-blank. Excluded from diagnostics and not part of the session key.
+    /// library owns (case is ignored); values are non-blank. Excluded from diagnostics and not part of the session key.
     /// </summary>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    public Dictionary<string, string>? AdditionalAuthorizationParameters { get; set; }
+    public IDictionary<string, string> AdditionalAuthorizationParameters { get; } =
+        new Dictionary<string, string>(StringComparer.Ordinal);
 }

@@ -102,9 +102,9 @@ public sealed class ProfileDefinitionTests
             "ClaimsRequest", ConfigurationProblem.ClaimsRequest),
         ["claims over 8 KiB"] = Option(p => p.ClaimsRequest = ClaimsOfLength(8193),
             "ClaimsRequest", ConfigurationProblem.ClaimsRequest),
-        ["parameter reserved"] = Option(p => p.AdditionalAuthorizationParameters = new() { ["client_id"] = "x" },
+        ["parameter reserved"] = Option(p => p.AdditionalAuthorizationParameters["client_id"] = "x",
             "AdditionalAuthorizationParameters", ConfigurationProblem.Parameters),
-        ["parameter blank"] = Option(p => p.AdditionalAuthorizationParameters = new() { ["audience"] = " " },
+        ["parameter blank"] = Option(p => p.AdditionalAuthorizationParameters["audience"] = " ",
             "AdditionalAuthorizationParameters", ConfigurationProblem.Parameters),
     };
 
@@ -133,13 +133,25 @@ public sealed class ProfileDefinitionTests
     }
 
     [Fact]
+    public void TheParameterMapStartsEmptyAndTellsSpellingsApart()
+    {
+        var parameters = new CliAuthProfileSettings().AdditionalAuthorizationParameters;
+
+        Assert.Empty(parameters);
+        parameters["audience"] = "a";
+        parameters["Audience"] = "b";
+        Assert.Equal(2, parameters.Count);
+    }
+
+    [Fact]
     public void ScopesAreDistinctSortedCaseSensitiveAndReadOnly()
     {
         var settings = Minimal();
-        settings.Scopes = ["api.read", "api.read", "API.read"];
+        var scopes = new List<string> { "api.read", "api.read", "API.read" };
+        settings.Scopes = scopes;
 
         var profile = Validated(settings);
-        settings.Scopes[0] = "admin";
+        scopes[0] = "admin";
 
         Assert.Equal(["API.read", "api.read", "openid"], profile.Scopes);
         Assert.Throws<NotSupportedException>(() => ((IList<string>)profile.Scopes).Add("admin"));
@@ -212,7 +224,7 @@ public sealed class ProfileDefinitionTests
     public void RejectsReservedOrMalformedParameterNames(string name)
     {
         var settings = Valid();
-        settings.Profiles["work"].AdditionalAuthorizationParameters = new() { [name] = "value" };
+        settings.Profiles["work"].AdditionalAuthorizationParameters[name] = "value";
 
         AssertOption("Profiles:work:AdditionalAuthorizationParameters", ConfigurationProblem.Parameters, settings);
     }
@@ -292,8 +304,8 @@ public sealed class ProfileDefinitionTests
             s => s.Profiles["work"].AccessTokenEnvironmentVariable = marker,
             s => s.Profiles["work"].AcrValues = [marker],
             s => s.Profiles["work"].ClaimsRequest = marker,
-            s => s.Profiles["work"].AdditionalAuthorizationParameters = new() { ["audience"] = marker },
-            s => s.Profiles["work"].AdditionalAuthorizationParameters = new() { [marker] = "x" },
+            s => s.Profiles["work"].AdditionalAuthorizationParameters["audience"] = marker,
+            s => s.Profiles["work"].AdditionalAuthorizationParameters[marker] = "x",
         ];
 
         foreach (var change in changes)
@@ -313,17 +325,21 @@ public sealed class ProfileDefinitionTests
     public async Task SettingsAreCopied()
     {
         var settings = Full();
+        var options = settings.Profiles["work"];
+        var scopes = new List<string> { "api.read" };
+        var origins = new List<string> { "https://api.example.test" };
+        var acrValues = new List<string> { "urn:mfa" };
+        (options.Scopes, options.AllowedEndpointOrigins, options.AcrValues) = (scopes, origins, acrValues);
         var store = new MemoryTokenStore();
         var profile = Assert.Single(ProfileDefinition.Validate(settings, PersistenceMode.MemoryOnly));
         var auth = new CliAuthenticator(settings, store, PersistenceMode.MemoryOnly);
         var key = SessionKey.ForProfile(profile);
-        var options = settings.Profiles["work"];
 
         settings.HostId = "changed";
-        options.Scopes![0] = "changed";
-        options.AllowedEndpointOrigins![0] = "https://changed.example.test";
-        options.AcrValues![0] = "changed";
-        options.AdditionalAuthorizationParameters!["audience"] = "changed";
+        scopes[0] = "changed";
+        origins[0] = "https://changed.example.test";
+        acrValues[0] = "changed";
+        options.AdditionalAuthorizationParameters["audience"] = "changed";
         settings.Profiles.Clear();
 
         Assert.Equal("my-cli", profile.HostId);
@@ -415,7 +431,7 @@ public sealed class ProfileDefinitionTests
                 AcrValues = ["urn:mfa"],
                 MaxAgeSeconds = 900,
                 ClaimsRequest = "{\"id_token\":{}}",
-                AdditionalAuthorizationParameters = new() { ["audience"] = "https://api.example" }
+                AdditionalAuthorizationParameters = { ["audience"] = "https://api.example" }
             }
         }
     };

@@ -115,7 +115,7 @@ internal static class ProfileDefinition
     }
 
     // Each origin is checked, then kept once in its canonical form, sorted, so order and spelling do not matter.
-    private static IReadOnlyList<Uri> Origins(string[]? origins, bool allowLoopbackHttp)
+    private static IReadOnlyList<Uri> Origins(IReadOnlyList<string>? origins, bool allowLoopbackHttp)
     {
         var result = new SortedDictionary<string, Uri>(StringComparer.Ordinal);
         foreach (var text in origins ?? [])

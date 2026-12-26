@@ -13,8 +13,9 @@ internal static class CoreTestData
         PersistenceMode persistence = PersistenceMode.MemoryOnly, TimeSpan? refreshAhead = null,
         string? tokenVariable = null, IEnumerable<string>? acrValues = null, TimeSpan? maxAge = null,
         string? claims = null, IEnumerable<KeyValuePair<string, string>>? parameters = null,
-        IEnumerable<Uri>? origins = null) =>
-        ProfileDefinition.Validate(application, name, new CliAuthProfileSettings
+        IEnumerable<Uri>? origins = null)
+    {
+        var settings = new CliAuthProfileSettings
         {
             Issuer = issuer,
             ClientId = client,
@@ -28,9 +29,15 @@ internal static class CoreTestData
             AccessTokenEnvironmentVariable = tokenVariable,
             AcrValues = acrValues?.ToArray(),
             MaxAgeSeconds = WholeSeconds(maxAge),
-            ClaimsRequest = claims,
-            AdditionalAuthorizationParameters = parameters?.ToDictionary()
-        }, persistence);
+            ClaimsRequest = claims
+        };
+        foreach (var (key, value) in parameters ?? [])
+        {
+            settings.AdditionalAuthorizationParameters.Add(key, value);
+        }
+
+        return ProfileDefinition.Validate(application, name, settings, persistence);
+    }
 
     // The settings hold whole seconds; a fraction must not be truncated silently.
     private static int? WholeSeconds(TimeSpan? value) => value is not { } time ? null

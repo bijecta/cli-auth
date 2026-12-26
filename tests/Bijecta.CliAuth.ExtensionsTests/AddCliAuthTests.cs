@@ -184,7 +184,7 @@ public sealed class AddCliAuthTests
     public void AProfileAndAParameterNamedZeroAreAllowedInCode()
     {
         var settings = Settings("example.app", "0");
-        settings.Profiles["0"].AdditionalAuthorizationParameters = new() { ["0"] = "x" };
+        settings.Profiles["0"].AdditionalAuthorizationParameters["0"] = "x";
         using var provider = Provider(b => Memory(b).AddSettings(settings));
 
         Assert.NotNull(provider.GetRequiredService<ICliAuthenticator>());
@@ -247,7 +247,7 @@ public sealed class AddCliAuthTests
         Assert.Equal("MY_TOKEN", work.AccessTokenEnvironmentVariable);
         Assert.Equal("{\"id_token\":{\"acr\":null}}", work.ClaimsRequest);
         Assert.Equal([new KeyValuePair<string, string>("audience", "https://api.example.test")],
-            work.AdditionalAuthorizationParameters!);
+            work.AdditionalAuthorizationParameters);
         var admin = settings.Profiles["admin"];
         Assert.True(admin.AllowLoopbackHttp);
         Assert.Null(admin.MaxAgeSeconds);

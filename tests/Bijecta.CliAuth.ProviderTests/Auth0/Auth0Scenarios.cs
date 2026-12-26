@@ -32,7 +32,7 @@ public sealed class Auth0Scenarios(BrowserHost host, ITestOutputHelper output) :
         }
         await using var browser = await ProviderBrowser.CreateAsync(Host, LoginPage, settings, ct);
         var profile = CreateProfile(settings, settings.ClientId);
-        profile.AdditionalAuthorizationParameters = new() { ["audience"] = audience };
+        profile.AdditionalAuthorizationParameters["audience"] = audience;
         var auth = new CliAuthenticator(Wrap(profile), new MemoryTokenStore(), PersistenceMode.MemoryOnly, browser: browser);
         await LoginAsync(auth, new LoginOptions(), browser, ct);
         var access = await auth.GetAccessTokenAsync("work", ct);

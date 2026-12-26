@@ -35,7 +35,7 @@ public sealed class SettingsParityTests
             "Profiles:work:RefreshAheadSeconds must be between ExpiryMarginSeconds and 1800."),
         ["max age -1"] = Option(p => p.MaxAgeSeconds = -1, "MaxAgeSeconds", "-1",
             "Profiles:work:MaxAgeSeconds must be between 0 and 2592000."),
-        ["reserved parameter name"] = Option(p => p.AdditionalAuthorizationParameters!["client_id"] = "x",
+        ["reserved parameter name"] = Option(p => p.AdditionalAuthorizationParameters["client_id"] = "x",
             "AdditionalAuthorizationParameters:client_id", "x",
             "Profiles:work:AdditionalAuthorizationParameters must use URL-safe names that the library does not reserve, with non-blank values.")
     };
@@ -60,7 +60,7 @@ public sealed class SettingsParityTests
             AcrValues = ["mfa"],
             MaxAgeSeconds = 300,
             ClaimsRequest = "{\"id_token\":{\"acr\":null}}",
-            AdditionalAuthorizationParameters = new() { ["audience"] = "api" }
+            AdditionalAuthorizationParameters = { ["audience"] = "api" }
         };
         return settings;
     }
@@ -165,11 +165,10 @@ public sealed class SettingsParityTests
             SettingsBinder.NumberAndBooleanOptions.Order(StringComparer.Ordinal));
 
         Assert.Equal(
-            properties.Where(p => p.PropertyType.IsArray).Select(p => p.Name).Order(StringComparer.Ordinal),
+            properties.Where(p => p.PropertyType == typeof(IReadOnlyList<string>)).Select(p => p.Name).Order(StringComparer.Ordinal),
             SettingsBinder.ListOptions.Order(StringComparer.Ordinal));
         Assert.Equal(
-            properties.Where(p => p.PropertyType.IsGenericType
-                    && p.PropertyType.GetGenericTypeDefinition() == typeof(Dictionary<,>))
+            properties.Where(p => p.PropertyType == typeof(IDictionary<string, string>))
                 .Select(p => p.Name).Order(StringComparer.Ordinal),
             SettingsBinder.MapOptions.Order(StringComparer.Ordinal));
     }

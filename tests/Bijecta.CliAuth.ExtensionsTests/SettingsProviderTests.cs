@@ -84,7 +84,7 @@ public sealed class SettingsProviderTests
         Assert.Equal("https://id.example.test", work.Issuer);
         Assert.Equal("my-cli", work.ClientId);
         Assert.Equal(["api.read", "offline_access"], work.Scopes!);
-        Assert.Equal("https://api.example.test", work.AdditionalAuthorizationParameters!["audience"]);
+        Assert.Equal("https://api.example.test", work.AdditionalAuthorizationParameters["audience"]);
     }
 
     [Fact]
@@ -141,7 +141,7 @@ public sealed class SettingsProviderTests
         // The Profile name too, which is harmless there: Profile names ignore case.
         var (name, profile) = Assert.Single(settings.Profiles);
         Assert.Equal("WORK", name);
-        var parameter = Assert.Single(profile.AdditionalAuthorizationParameters!);
+        var parameter = Assert.Single(profile.AdditionalAuthorizationParameters);
         Assert.Equal("AUDIENCE", parameter.Key);
         Assert.Equal("other", parameter.Value);
     }
