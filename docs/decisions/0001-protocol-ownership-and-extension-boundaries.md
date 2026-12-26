@@ -107,7 +107,8 @@ Session key are internal to Core; a Store only receives a key
 - **Sources are combined, never merged per Profile.** A Host can add settings in code and from configuration. A
   Profile name or a `HostId` given by two sources is an error.
 - **The handler is a client builder extension.** `AddCliAuthHandler(profile, origins)` adds `CliAuthHandler` to an
-  `HttpClientFactory` client and takes the authenticator from the container.
+  `HttpClientFactory` client and takes the authenticator from the container. With one Profile, the name
+  can be left out ([ADR 0004](0004-authenticator-storage-and-profile-scope.md)).
 
 Rejected: `IOptions<T>` and `IOptionsMonitor` for profiles (profiles are immutable and validated once, and
 options validation would add a second error path), and a default store chosen by operating system (plaintext

@@ -44,7 +44,8 @@ HTTP and DI layer, then the first preview.
 - Done (milestone 6): the Profile name is optional. A Host with one Profile can leave it out
   of authenticator calls and the HTTP handler
   ([ADR 0004](decisions/0004-authenticator-storage-and-profile-scope.md)). Verified on macOS
-  with `net11.0`: the unit, Extensions and example tests pass, and the build has no warnings.
+  with `net11.0`: the full solution's tests pass, the build has no warnings, and AOT
+  analysis is clean. CI covers `net10.0`, the other operating systems, and Keycloak.
 - **Next action:** Key protector rules (milestone 6).
 
 ## Rules for every milestone

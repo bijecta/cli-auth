@@ -64,11 +64,14 @@ public sealed class OptionalProfileNameTests
         var protocol = new Protocol();
         var auth = new CliAuthenticator([Profile(), Profile("other")], store, protocol, store.Inner);
 
-        var error = await Assert.ThrowsAsync<CliAuthException>(() => CallAsync(auth, operation, null));
+        foreach (var call in new[] { () => CallAsync(auth, operation, null), () => CallWithoutNameAsync(auth, operation) })
+        {
+            var error = await Assert.ThrowsAsync<CliAuthException>(call);
+            Assert.Equal(AuthErrorCode.InvalidRequest, error.ErrorCode);
+            Assert.Equal(NameRequired, error.Message);
+            Assert.Null(error.ConfigurationPath);
+        }
 
-        Assert.Equal(AuthErrorCode.InvalidRequest, error.ErrorCode);
-        Assert.Equal(NameRequired, error.Message);
-        Assert.Null(error.ConfigurationPath);
         Assert.Equal(0, store.Reads);
         Assert.Equal(0, store.Writes);
         Assert.Equal(0, store.Deletes);
@@ -108,6 +111,20 @@ public sealed class OptionalProfileNameTests
             Operation.Renew => auth.RenewAccessTokenAsync(name, new AccessToken("synthetic-rejected", CoreTestData.Now), ct),
             Operation.Status => auth.GetStatusAsync(name, ct),
             Operation.Logout => auth.LogoutAsync(name, new LogoutOptions(), ct),
+            _ => throw new ArgumentOutOfRangeException(nameof(operation))
+        };
+    }
+
+    private static Task CallWithoutNameAsync(ICliAuthenticator auth, Operation operation)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        return operation switch
+        {
+            Operation.Login => auth.LoginAsync(new LoginOptions(), ct),
+            Operation.Token => auth.GetAccessTokenAsync(ct),
+            Operation.Renew => auth.RenewAccessTokenAsync(new AccessToken("synthetic-rejected", CoreTestData.Now), ct),
+            Operation.Status => auth.GetStatusAsync(ct),
+            Operation.Logout => auth.LogoutAsync(new LogoutOptions(), ct),
             _ => throw new ArgumentOutOfRangeException(nameof(operation))
         };
     }
