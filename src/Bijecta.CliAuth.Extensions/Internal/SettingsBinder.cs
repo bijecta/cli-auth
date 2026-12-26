@@ -26,7 +26,8 @@ internal static class SettingsBinder
 
     internal static CliAuthSettings Bind(IConfiguration section)
     {
-        if (section is IConfigurationSection own && !string.IsNullOrWhiteSpace(own.Value))
+        // Text beside options is ignored: a shell variable named like the section must not stop every command.
+        if (section is IConfigurationSection own && !string.IsNullOrWhiteSpace(own.Value) && !own.GetChildren().Any())
         {
             throw CliAuthException.SectionNotAMap();
         }

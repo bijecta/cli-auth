@@ -19,7 +19,7 @@ internal static class ConfigurationProblem
     internal const string ExpiryMargin = "must be between 0 and 300.";
     internal const string RefreshAhead = "must be between ExpiryMarginSeconds and 1800.";
     internal const string MaxAge = "must be between 0 and 2592000.";
-    internal const string EnvironmentVariable = "must be a variable name without '=' or control characters.";
+    internal const string EnvironmentVariable = "must be a non-blank variable name without '=' or control characters.";
     internal const string AcrValues = "must contain only non-empty values without spaces.";
     internal const string ClaimsRequest = "must be one JSON object of at most 8 KiB.";
     internal const string Parameters = "must use URL-safe names that the library does not reserve, with non-blank values.";

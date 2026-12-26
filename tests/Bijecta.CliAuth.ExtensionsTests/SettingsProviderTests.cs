@@ -123,6 +123,18 @@ public sealed class SettingsProviderTests
         Assert.Equal("other", Assert.Single(settings.Profiles).Value.ClientId);
     }
 
+    // A shell variable named like the section gives it a text value beside its options.
+    [Fact]
+    public void ATextValueBesideTheOptionsIsIgnored()
+    {
+        var section = Section(Sample, ("AUTH", "x"));
+
+        Resolve(section);
+        var settings = SettingsBinder.Bind(section);
+        Assert.Equal("example.my-cli", settings.HostId);
+        Assert.Equal("my-cli", settings.Profiles["work"].ClientId);
+    }
+
     // Lists merge by index, so a later provider cannot shorten one. The docs say so.
     [Fact]
     public void ALaterProviderOverridesOnlyTheListEntriesItSets()
