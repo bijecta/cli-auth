@@ -86,8 +86,8 @@ projects):
 - `Microsoft.Extensions.DependencyInjection`;
 - `Microsoft.Extensions.Configuration.Json` and `Microsoft.Extensions.Configuration.EnvironmentVariables`.
 
-Save the JSON above as `appsettings.json` and have the build copy it next to the tool. Its issuer, client ID,
-scopes and `audience` are examples to replace; `audience` is specific to providers such as Auth0, so remove it
+Save the JSON above as `appsettings.json` and have the build copy it next to the tool. Its Host ID, issuer,
+client ID, scopes and `audience` are examples to replace; `audience` is specific to providers such as Auth0, so remove it
 for others. Your provider needs a public client with the callback `http://127.0.0.1:{port}/callback/`, where the
 OS picks the port unless you set `CallbackPort` ([browser login](browser-login.md),
 [provider guides](../providers/README.md)). Then, in a console project with implicit usings:
