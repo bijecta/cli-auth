@@ -32,7 +32,8 @@ ICliAuthenticator auth = provider.GetRequiredService<ICliAuthenticator>();
 ```
 
 `AddCliAuth` registers one singleton `ICliAuthenticator`. Nothing is validated until it is first
-resolved: invalid settings, or no store, fail then as `InvalidConfiguration`. There is no default store
+resolved: invalid settings, or no store, fail then as `InvalidConfiguration`. The settings are checked first,
+before any store, lock or handler factory runs. There is no default store
 (storage is always an explicit choice), and the Host owns and disposes the stores and handlers it supplies.
 
 The required persistence applies to every Profile. It is set once, in code, with `RequirePersistence`,
@@ -65,8 +66,6 @@ the option names are those of the C# types.
         "Issuer": "https://id.example.test",
         "ClientId": "my-cli",
         "Scopes": ["api.read", "offline_access"],
-        "AcrValues": ["1"],
-        "MaxAgeSeconds": 300,
         "AdditionalAuthorizationParameters": { "audience": "https://api.example.test" }
       }
     }
@@ -74,15 +73,98 @@ the option names are those of the C# types.
 }
 ```
 
-```csharp
-services.AddCliAuth(auth => auth
-    .AddSettings(configuration.GetSection("Auth"))
-    .RequirePersistence(PersistenceMode.Plaintext)
-    .UseTokenStore(new FileTokenStore(storageDirectory)));
-```
-
 The library loads no files. The Host builds its own `IConfiguration`. Binding is source-generated, so it
 needs no reflection.
+
+### A complete start
+
+The Host references these packages (the `Bijecta` packages are not released yet, so reference their
+projects):
+
+- `Bijecta.CliAuth.Core` and `Bijecta.CliAuth.Extensions`;
+- a store, here `Bijecta.CliAuth.Storage.File`;
+- `Microsoft.Extensions.DependencyInjection`;
+- `Microsoft.Extensions.Configuration.Json` and `Microsoft.Extensions.Configuration.EnvironmentVariables`.
+
+Save the JSON above as `appsettings.json` and have the build copy it next to the tool. Then, in a console
+project with implicit usings:
+
+```csharp
+using Bijecta.CliAuth.Core;
+using Bijecta.CliAuth.Extensions;
+using Bijecta.CliAuth.Storage.File;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+var configuration = new ConfigurationBuilder()
+    .AddJsonFile("appsettings.json")   // looked up next to the tool
+    .AddEnvironmentVariables()         // overrides the file
+    .Build();
+
+var storageDirectory = Path.Combine(
+    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "my-cli", "sessions");
+
+var services = new ServiceCollection();
+services.AddCliAuth(auth => auth
+    .AddSettings(configuration.GetRequiredSection("Auth"))
+    .RequirePersistence(PersistenceMode.Plaintext)   // chosen deliberately; see the note below
+    .UseTokenStore(new FileTokenStore(storageDirectory)));
+
+await using var provider = services.BuildServiceProvider();
+var authenticator = provider.GetRequiredService<ICliAuthenticator>();
+```
+
+This start writes Sessions unencrypted. To encrypt them, use [protected storage](protected-storage.md).
+
+Use `GetRequiredSection`, not `GetSection`. A misspelled section name in `GetSection` gives an empty section.
+Alone, that fails with `HostId is required.`, but beside another source of settings it is silent: the
+Profiles from the file are missing. `GetRequiredSection` throws `InvalidOperationException` as soon as
+`AddCliAuth` runs.
+
+An environment variable names an option by its path, with `__` between the parts:
+
+```text
+Auth__Profiles__work__ClientId
+Auth__Profiles__work__Scopes__0
+```
+
+The second one is the first entry of the list.
+
+### Requiring MFA
+
+A Profile can ask the provider for MFA or for a recent login. Add these options to the `work` Profile only when
+your provider supports them: a login fails with `AuthenticationRequirementNotMet` when the provider does not
+return what they ask for. The values are examples.
+
+```json
+{
+  "Auth": {
+    "Profiles": {
+      "work": {
+        "AcrValues": ["1"],
+        "MaxAgeSeconds": 300
+      }
+    }
+  }
+}
+```
+
+[MFA requests](authenticator-composition.md#mfa-requests-and-authorization-parameters) explains what each
+one checks.
+
+A `claims` request is one JSON object, written as an escaped string:
+
+```json
+{
+  "Auth": {
+    "Profiles": {
+      "work": {
+        "ClaimsRequest": "{\"id_token\":{\"acr\":{\"essential\":true,\"values\":[\"1\"]}}}"
+      }
+    }
+  }
+}
+```
 
 ### Options
 
@@ -104,21 +186,37 @@ The options of one Profile, under `Profiles:<name>`:
 | `CallbackPort` | The browser login callback port on `127.0.0.1`. | 0 to 65535; 0 lets the OS choose | 0 | No |
 | `CallbackPath` | The exact path of the browser login callback. | A plain path that starts and ends with `/` | `/callback/` | No |
 | `AllowLoopbackHttp` | Development only: allows HTTP on a literal loopback address. | `true` or `false` | `false` | Yes |
-| `AllowedEndpointOrigins` | Other origins that discovered endpoints may use. The issuer's origin is always trusted. | List of absolute HTTPS origins, without a path | None | Yes |
+| `AllowedEndpointOrigins` | Other origins that discovered endpoints may use. The issuer's origin is always trusted. | List of absolute HTTPS origins, without a path; `AllowLoopbackHttp` also allows HTTP on a literal loopback address | None | Yes |
 | `ExpiryMarginSeconds` | A token this close to expiry is no longer returned. | Seconds, 0 to 300 | 60 | No |
 | `RefreshAheadSeconds` | Early refresh starts this long before expiry ([silent refresh](authenticator-composition.md#silent-refresh)). | Seconds, `ExpiryMarginSeconds` to 1800 | 300 | No |
-| `AccessTokenEnvironmentVariable` | The variable that can supply an access token ([override](authenticator-composition.md#environment-variable-override)). | A variable name without `=` or control characters | None (off) | No |
+| `AccessTokenEnvironmentVariable` | The variable that can supply an access token ([override](authenticator-composition.md#environment-variable-override)). | A non-blank variable name without `=` or control characters | None (off) | No |
 | `AcrValues` | Default `acr_values` for login, in preference order. | List of non-empty values without spaces | None | No |
 | `MaxAgeSeconds` | Default `max_age` for login. | Seconds, 0 to 2592000 (30 days) | None sent | No |
 | `ClaimsRequest` | Default `claims` request for login. | One JSON object of at most 8 KiB, written as text | None sent | No |
-| `AdditionalAuthorizationParameters` | Extra request parameters, such as `audience` ([rules](authenticator-composition.md#additional-authorization-parameters)). | Map of URL-safe names, not reserved by the library, to non-blank values | None | No |
+| `AdditionalAuthorizationParameters` | Extra request parameters, such as `audience` ([rules](authenticator-composition.md#additional-authorization-parameters)). | Map of URL-safe names, not reserved by the library (ignoring case), to non-blank values | None | No |
 
 The required persistence is not an option here, but it is part of the Session key too.
 
+### Blank and null values
+
+- `null` means unset, and so does an empty object `{}`: configuration cannot tell them apart. The option takes
+  its default, so `"MaxAgeSeconds": null` asks for no recent login.
+- A blank value (`""`, spaces, or `[]`, which looks the same) is an error for a single value.
+- A blank list or map is empty.
+- A Profile or a parameter cannot be named `0` in configuration, because that is how a list looks. Code has no
+  such rule.
+
 ### Configuration errors
 
-Configuration is strict. An unknown option, a value of the wrong type and a wrong shape are all errors,
-so these mistakes never pass silently. A misspelled option looks like this:
+Configuration is strict. Inside the section, an unknown option, a value of the wrong type and a wrong shape are
+all errors, so these mistakes never pass silently. The check sees only what configuration holds:
+
+- Every value is text. A number or `true` where text is expected is read as text.
+- `null` and `{}` are [unset](#blank-and-null-values), wherever they are written for an option.
+- Several providers are merged before the library reads them, so what a later one fails to override
+  [stays](#several-configuration-providers).
+
+A misspelled option looks like this:
 
 ```json
 { "Auth": { "HostId": "example.my-cli", "Profiles": { "work": { "Isuer": "https://id.example.test" } } } }
@@ -142,6 +240,8 @@ Profiles:work:Isuer is not a known option.
   (`Profiles:work:ClaimsRequest must be a JSON object written as text.`). The binder would drop it too,
   and with it a requirement such as MFA. Write the object as an escaped string.
 
+Names in `ConfigurationPath` can keep the spelling of the source, so compare it ignoring case.
+
 `ConfigurationPath` is null for every other error, including a missing store or a store that does not
 provide the required persistence.
 
@@ -160,6 +260,17 @@ are one source.)
 Profile names ignore case, so `work` in code and `Work` in configuration are a duplicate. Compare reported
 names ignoring case: session listing reports the configured spelling, and `StepUpRequiredException.Profile`
 reports the one given to the handler.
+
+### Several configuration providers
+
+Within one `IConfiguration`, a later provider overrides an earlier one key by key:
+
+- A list merges by index. A later provider overrides the entries it sets and keeps the others. It cannot
+  shorten or clear the list, not even with `[]` or `null`, so an origin that seems removed stays trusted. Keep
+  each list in one provider. A map entry cannot be removed this way either.
+- A name keeps the spelling of the last provider that sets it. That matters for a parameter: a variable ending in
+  `__AUDIENCE` sends `AUDIENCE`, and your identity provider can treat the name as case-sensitive. Write it as the
+  provider expects. Profile names ignore case.
 
 ## An HttpClient that attaches the token
 

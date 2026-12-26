@@ -424,7 +424,8 @@ Packaging on its own branch, after milestones 3–5. In this order:
   own, and there is no plaintext fallback: a headless Linux user over SSH names plaintext
   explicitly. A macOS-only host can still reference `Storage.MacOS` alone. Record it as
   a "Platform selection package" section in [ADR 0011](decisions/0011-protected-storage.md).
-- Package metadata, license, security policy, and dependency review.
+- Package metadata, license, security policy, and dependency review. Extensions must
+  require exactly the same Core version.
 - Pack and smoke-test the packages from a clean consumer project (including an AOT
   consumer).
 - Publish a preview only with the maintainer's explicit approval.

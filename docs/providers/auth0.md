@@ -156,7 +156,7 @@ var settings = new CliAuthSettings
             ClientId = "<client-id>",
             Scopes = ["profile", "offline_access"],
             CallbackPort = 43823,
-            AdditionalAuthorizationParameters = new() { ["audience"] = "<api identifier>" }
+            AdditionalAuthorizationParameters = { ["audience"] = "<api identifier>" }
         }
     }
 };

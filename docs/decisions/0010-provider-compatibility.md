@@ -225,7 +225,7 @@ name or branch enters Core (section 1 and ADR 0001).
   requests of the device and refresh grants. Auth0 requires `audience` on the first two; sending it on refresh is
   harmless and keeps the audience stable. It is the typed option section 1 asked for, not an open dictionary:
   names are validated and Core's own parameters cannot be overridden.
-- A name is non-empty and URL-safe, and not reserved. Reserved names are the ones Core owns:
+- A name is non-empty and URL-safe, and not reserved in any case. Reserved names are the ones Core owns:
   `client_id`, `redirect_uri`, `response_type`, `scope`, `state`, `nonce`, `code_challenge`,
   `code_challenge_method`, `prompt`, `login_hint`, `acr_values`, `max_age`, `claims`, `grant_type`, `code`,
   `code_verifier`, `refresh_token`, `device_code`, `request`, `request_uri`, and the client authentication names
