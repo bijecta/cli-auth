@@ -90,7 +90,7 @@ provider is configured. To run the Keycloak reference scenarios, start the devel
 
 1. Add `<Provider>/<Provider>Scenarios.cs` with a `ProviderDefinition` (name, key, rotation, consent and session
    capabilities, default scopes, required extras), a sealed `ProviderScenarios` subclass, and an `ILoginPage`.
-   Override `CreateProfile` only for provider-neutral options such as `allowedEndpointOrigins`. A self-hosted
+   Override `CreateProfile` only for provider-neutral options such as `AllowedEndpointOrigins`. A self-hosted
    provider with its own fixture overrides `ResolveSettings()` and implements `IClassFixture<TFixture>`.
 2. Add the definition to `ProviderCatalog.All`.
 3. Add the provider's secrets to the `providers` environment, map them in `.github/workflows/providers.yml`, and

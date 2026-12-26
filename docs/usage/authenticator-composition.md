@@ -11,27 +11,29 @@ see [device login](device-login.md). Token acquisition refreshes silently
 ## Direct construction
 
 ```csharp
-var profiles = new[]
+var settings = new CliAuthSettings
 {
-    new OidcProfile("example.my-cli", "work", new Uri("https://id.example.test"),
-        "my-cli", ["api.read"], persistence: PersistenceMode.MemoryOnly),
-    new OidcProfile("example.my-cli", "development", new Uri("https://dev-id.example.test"),
-        "my-cli-dev", ["api.read"], persistence: PersistenceMode.MemoryOnly)
+    HostId = "example.my-cli",
+    Profiles =
+    {
+        ["work"] = new() { Issuer = "https://id.example.test", ClientId = "my-cli", Scopes = ["api.read"] },
+        ["development"] = new() { Issuer = "https://dev-id.example.test", ClientId = "my-cli-dev", Scopes = ["api.read"] }
+    }
 };
 var store = new MemoryTokenStore();
-ICliAuthenticator auth = new CliAuthenticator(profiles, store, sessionLocks: store);
+ICliAuthenticator auth = new CliAuthenticator(settings, store, PersistenceMode.MemoryOnly, sessionLocks: store);
 
 var status = await auth.GetStatusAsync("work", ct);
 var logout = await auth.LogoutAsync("work", new LogoutOptions(), ct);
 ```
 
+The options are listed in [HTTP and DI](http-and-di.md#options).
+
 Persistent plaintext storage is selected the same way, explicitly on both sides:
 
 ```csharp
-var profile = new OidcProfile("example.my-cli", "work", new Uri("https://id.example.test"),
-    "my-cli", ["api.read"], persistence: PersistenceMode.Plaintext);
 var store = new FileTokenStore(storageDirectory); // host-owned absolute directory
-ICliAuthenticator auth = new CliAuthenticator([profile], store);
+ICliAuthenticator auth = new CliAuthenticator(settings, store, PersistenceMode.Plaintext);
 
 foreach (var entry in await auth.ListSessionsAsync(ct))
 {
@@ -39,21 +41,20 @@ foreach (var entry in await auth.ListSessionsAsync(ct))
 }
 ```
 
-Tokens are unencrypted; tell users so in your CLI. A profile requiring MemoryOnly or
-Protected is rejected with FileTokenStore, and a Plaintext profile is rejected with
-MemoryTokenStore. Choose a per-user directory such as `$XDG_STATE_HOME/<app>` or
-`~/.local/state/<app>` (Linux), `~/Library/Application Support/<app>` (macOS), or
-`%LOCALAPPDATA%\<app>` (Windows); no default-location helper is provided yet. The
-directory must be private to the user (Unix: not writable by group or others), or
-operations fail with StorageInsecure
-([ADR 0008](../decisions/0008-plaintext-persistence-integration.md)).
+Tokens are unencrypted; tell users so in your CLI. FileTokenStore is rejected when MemoryOnly
+or Protected is required, and MemoryTokenStore when Plaintext or Protected (the default) is
+required. Choose a per-user directory such as `$XDG_STATE_HOME/<app>` or `~/.local/state/<app>`
+(Linux), `~/Library/Application Support/<app>` (macOS), or `%LOCALAPPDATA%\<app>` (Windows); no
+default-location helper is provided yet. The directory must be private to the user (Unix: not
+writable by group or others), or operations fail with StorageInsecure ([ADR
+0008](../decisions/0008-plaintext-persistence-integration.md)).
 
 A corrupt record never yields a token: status and acquisition return StorageCorrupt.
 Explicit login replaces a record that is still corrupt when it commits; if a valid
 session appeared meanwhile, login returns OperationSuperseded. A newer-version
 record (UnsupportedSchema) still blocks login; explicit logout removes it.
-To move a profile off Plaintext later, delete its old record with
-`SessionKey.ForProfile(plaintextProfile)` and `FileTokenStore.DeleteAsync`
+To move off Plaintext later, first call `LogoutAsync` on each profile with an authenticator that
+still uses `FileTokenStore` and Plaintext; this deletes the old record
 ([ADR 0008](../decisions/0008-plaintext-persistence-integration.md)).
 
 `sessionLocks` may be omitted when the store implements ISessionLockProvider, as
@@ -61,21 +62,21 @@ MemoryTokenStore and FileTokenStore do. If that intrinsic provider exists, a con
 provider is rejected. Other custom stores must receive an explicit matching lock
 provider. Instances sharing a backend must share its coordination domain.
 
-Profiles are copied into a registry that ignores the case of names, so `work` and
-`Work` are duplicates. Names are compared by their invariant lowercase form. Prefer
-ASCII names: a few letters outside ASCII, such as the Greek final sigma, do not match
-their uppercase form. Names are reported as the host spelled them. Duplicate names,
-an empty registry, missing dependencies, invalid lock timeouts, and persistence
-mismatches fail as InvalidConfiguration during construction. No discovery, store
-read/write, browser operation, or clock read occurs in the constructor. The default
-lock wait is 30 seconds; the clock and browser can be supplied by the host. The host
-owns the lifetime of the injected dependencies.
+The settings are validated and copied into a registry that ignores the case of names, so `work`
+and `Work` are duplicates. Names are compared by their invariant lowercase form. Prefer ASCII
+names: a few letters outside ASCII, such as the Greek final sigma, do not match their uppercase
+form. Names are reported as the host spelled them. Duplicate names, an empty registry, missing
+dependencies, invalid lease timeouts, and persistence mismatches fail as InvalidConfiguration
+during construction. For a missing or invalid option, `CliAuthException.ConfigurationPath`
+names it, such as `Profiles:work:Issuer`. No discovery, store read/write, browser operation, or
+clock read occurs in the constructor. The default lease wait is 30 seconds; the clock and
+browser can be supplied by the host. The host owns the lifetime of the injected dependencies.
 
-ITokenStore now requires a read-only PersistenceMode property. It must be immutable
-and perform no I/O. Every profile must match that declared policy. The declaration
-does not certify the security of a custom backend; extension authors own its real
-protection and atomicity guarantees. Backend selection remains explicit, with no
-OS detection, per-profile routing, or plaintext fallback.
+ITokenStore now requires a read-only PersistenceMode property. It must be immutable and perform
+no I/O. It must equal the required persistence. The declaration does not certify the security
+of a custom backend; extension authors own its real protection and atomicity guarantees.
+Backend selection remains explicit, with no OS detection, per-profile routing, or plaintext
+fallback.
 
 For dependency injection and an `HttpClient` that attaches tokens and handles 401 and step-up
 challenges, see [HTTP and dependency injection](http-and-di.md).
@@ -88,15 +89,17 @@ because the session key includes the profile name
 ([ADR 0004](../decisions/0004-authenticator-storage-and-profile-scope.md)).
 
 ```csharp
-var issuer = new Uri("https://id.example.test");
-var profiles = new[]
+var settings = new CliAuthSettings
 {
-    new OidcProfile("example.my-cli", "work", issuer, "my-cli", ["api.read"],
-        persistence: PersistenceMode.Plaintext),
-    new OidcProfile("example.my-cli", "admin", issuer, "my-cli", ["api.read"],
-        persistence: PersistenceMode.Plaintext)
+    HostId = "example.my-cli",
+    Profiles =
+    {
+        ["work"] = new() { Issuer = "https://id.example.test", ClientId = "my-cli", Scopes = ["api.read"] },
+        ["admin"] = new() { Issuer = "https://id.example.test", ClientId = "my-cli", Scopes = ["api.read"] }
+    }
 };
-ICliAuthenticator auth = new CliAuthenticator(profiles, new FileTokenStore(storageDirectory));
+ICliAuthenticator auth = new CliAuthenticator(
+    settings, new FileTokenStore(storageDirectory), PersistenceMode.Plaintext);
 
 // Each profile signs in, refreshes, and signs out on its own.
 await auth.LoginAsync("admin", new LoginOptions(), ct);
@@ -105,7 +108,7 @@ var work = await auth.GetStatusAsync("work", ct);
 
 The library has no default profile and no `switch`. Keep the default in your own
 settings, for example in your config file, and pass that name to every call. You can
-build the profile list from the same file at startup. Subscriptions or tenants inside
+build the settings from the same file at startup. Subscriptions or tenants inside
 one account are your own logic.
 
 ## Local operations
@@ -121,14 +124,14 @@ explicit login; acquisition never opens a browser.
 
 ## Silent refresh
 
-Inside the profile's `ExpiryMargin` (default 60 seconds), GetAccessTokenAsync refreshes
+Inside the profile's `ExpiryMarginSeconds` (default 60), GetAccessTokenAsync refreshes
 with the stored refresh token. It holds the session lease through the token request
 and the commit, so simultaneous callers in one or several processes cause one request
 and then reload the committed record, and login or logout waits for the refresh. A
 refresh keeps the session's epoch, publishes the next generation, and keeps the stored
 refresh token unless the provider returns a new one.
 
-Inside the wider `RefreshAhead` margin (default 5 minutes, limited to the last half of
+Inside the wider `RefreshAheadSeconds` margin (default 300, limited to the last half of
 the token's lifetime, measured from `AccessToken.ObtainedAtUtc`), acquisition tries a
 refresh but returns the still-valid token if that attempt fails transiently.
 
@@ -189,16 +192,29 @@ Custom `ICliAuthenticator` implementations must add this member (source-breaking
 
 ## MFA requests and authorization parameters
 
-`OidcProfile` and `LoginOptions` take optional `acrValues`, `maxAge`, and `claimsRequest`.
-The profile sets the default; a login's own value replaces it for that login (no merging).
-Both flows send them: the browser flow on the authorization request, the device flow on the
-device authorization request. MFA itself always happens on the provider's page; Core never
+A Profile and `LoginOptions` can both request MFA. The Profile's `AcrValues`, `MaxAgeSeconds`, and
+`ClaimsRequest` set the default; a login's own `acrValues`, `maxAge`, and `claimsRequest` replace it for
+that login (no merging). Both flows send them: the browser flow on the authorization request, the device
+flow on the device authorization request. MFA itself always happens on the provider's page; Core never
 prompts for a code.
 
 ```csharp
-var profile = new OidcProfile("example.my-cli", "work", new Uri("https://id.example.test"),
-    "my-cli", ["api.read"], persistence: PersistenceMode.Plaintext,
-    acrValues: ["1"]);                                   // default for every login
+var settings = new CliAuthSettings
+{
+    HostId = "example.my-cli",
+    Profiles =
+    {
+        ["work"] = new()
+        {
+            Issuer = "https://id.example.test",
+            ClientId = "my-cli",
+            Scopes = ["api.read"],
+            AcrValues = ["1"]                                // default for every login
+        }
+    }
+};
+ICliAuthenticator auth = new CliAuthenticator(
+    settings, new FileTokenStore(storageDirectory), PersistenceMode.Plaintext);
 
 // A step-up login for one call: replaces the profile default.
 var result = await auth.LoginAsync("work",
@@ -206,10 +222,11 @@ var result = await auth.LoginAsync("work",
 // result.AuthenticationContext is "mfa"; result.AuthenticatedAtUtc is the provider's auth_time.
 ```
 
-- `acrValues`: entries must contain no whitespace or control characters; they are sent space-separated in the given order.
-- `maxAge`: whole seconds, 0 to 30 days. `ForceReauthentication` (`prompt=login`) stays a separate
+- ACR values: entries must contain no whitespace or control characters; they are sent
+  space-separated in the given order.
+- Maximum age: whole seconds, 0 to 30 days. `ForceReauthentication` (`prompt=login`) stays a separate
   browser-flow option.
-- `claimsRequest`: one JSON object as text, at most 8 KiB, sent as the `claims` parameter. It
+- Claims request: one JSON object as text, at most 8 KiB, sent as the `claims` parameter. It
   is not echoed in errors, `ToString`, or debugger views.
 - Invalid values are InvalidConfiguration at construction, without echoing them.
 
@@ -243,9 +260,13 @@ takes host-chosen name/value pairs, sent on the authorization and device authori
 and on the device and refresh token requests:
 
 ```csharp
-new OidcProfile("example.my-cli", "work", new Uri("https://<tenant>.<region>.auth0.com/"), "my-cli",
-    ["profile", "offline_access"], persistence: PersistenceMode.Plaintext,
-    additionalAuthorizationParameters: [new("audience", "https://api.example.test")]);
+var profile = new CliAuthProfileSettings
+{
+    Issuer = "https://<tenant>.<region>.auth0.com/",
+    ClientId = "my-cli",
+    Scopes = ["profile", "offline_access"],
+    AdditionalAuthorizationParameters = new() { ["audience"] = "https://api.example.test" }
+};
 ```
 
 Names must be URL-safe and unique, and cannot be one Core owns: `client_id`, `redirect_uri`,
@@ -253,7 +274,7 @@ Names must be URL-safe and unique, and cannot be one Core owns: `client_id`, `re
 `login_hint`, `acr_values`, `max_age`, `claims`, `grant_type`, `code`, `code_verifier`,
 `refresh_token`, `device_code`, `request`, `request_uri`, and the client authentication names
 `client_secret`, `client_assertion`, and `client_assertion_type` (Core is a public client).
-Violations are InvalidConfiguration, and values are never echoed. Like the MFA defaults, the list
+Violations are InvalidConfiguration, and values are never echoed. Like the MFA defaults, the map
 is not part of the session key, so changing it does not orphan a session; a stored token keeps its
 audience until the next login. See [ADR 0010](../decisions/0010-provider-compatibility.md) section 6.
 
@@ -317,12 +338,16 @@ environment variable instead of a stored session. The host names the variable; t
 never picks one. The feature is off unless the host sets it:
 
 ```csharp
-var profile = new OidcProfile(
-    /* application, profile name, issuer, client, scopes, ... as usual */
-    accessTokenEnvironmentVariable: "MYTOOL_TOKEN");
+var profile = new CliAuthProfileSettings
+{
+    Issuer = "https://id.example.test",
+    ClientId = "my-cli",
+    AccessTokenEnvironmentVariable = "MYTOOL_TOKEN"
+};
 ```
 
-The name must be non-empty and contain no `=` or NUL. It is not part of the session key.
+The name must be non-empty and contain no `=` or control characters. It is not part of the
+session key.
 
 - **Acquisition.** When the variable holds a value, `GetAccessTokenAsync` returns it before
   any lock, store read, discovery, or network call. It never refreshes it.
@@ -394,7 +419,8 @@ using var handler = new SocketsHttpHandler
     AllowAutoRedirect = false,
     UseCookies = false
 };
-var auth = new CliAuthenticator(profiles, store, httpMessageHandler: handler);
+// settings and store as in "Direct construction", with plaintext storage.
+var auth = new CliAuthenticator(settings, store, PersistenceMode.Plaintext, httpMessageHandler: handler);
 ```
 
 The sample CLI does this for `--proxy <url>` (an absolute `http` or `https` URL; anything

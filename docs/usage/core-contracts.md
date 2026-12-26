@@ -4,38 +4,42 @@ The initial Core feature implements immutable local configuration, safe contract
 models, session isolation, and a process-local memory store with matching locks.
 It defines `ICliAuthenticator`, now implemented by the local session coordinator
 in `CliAuthenticator`. Browser PKCE, device login, and lazy discovery are implemented;
-silent refresh is implemented ([ADR 0009](../decisions/0009-silent-refresh.md)); DI registration remains deferred. See [composition](authenticator-composition.md)
+silent refresh is implemented ([ADR 0009](../decisions/0009-silent-refresh.md)). DI registration is in the
+Extensions package ([HTTP and DI](http-and-di.md)). See [composition](authenticator-composition.md)
 and [browser login](browser-login.md).
 
 The [compiled consumer example](../../samples/Bijecta.CliAuth.Sample.Cli/Examples/CoreUsage.cs)
-shows profile configuration, direct construction, and facade usage. The sample CLI
+shows the settings, direct construction, and facade usage. The sample CLI
 exposes `demo --flow browser|device` with explicit memory storage. The device example
 uses the implemented host presentation callback; see [device login](device-login.md).
 
 ## Configuration and flow selection
 
 ```csharp
-var profile = new OidcProfile(
-    applicationId: "example.my-cli",
-    profileName: "work",
-    issuer: new Uri("https://id.example.test"),
-    clientId: "my-cli",
-    scopes: ["api.read", "offline_access"],
-    persistence: PersistenceMode.MemoryOnly);
+var settings = new CliAuthSettings
+{
+    HostId = "example.my-cli",
+    Profiles =
+    {
+        ["work"] = new() { Issuer = "https://id.example.test", ClientId = "my-cli", Scopes = ["api.read", "offline_access"] }
+    }
+};
 
 var store = new MemoryTokenStore();
+ICliAuthenticator auth = new CliAuthenticator(settings, store, PersistenceMode.MemoryOnly);
 ```
 
-The persistence setting describes the required policy; it does not select an OS
-backend. Memory-only mode must be intentional. The normal default is Protected;
-protected backends will be implemented in later features. The store declares its
-policy through the read-only ITokenStore.PersistenceMode property, and authenticator
-construction rejects profiles with a different policy.
+`CliAuthSettings` holds the Host ID and the Profiles. Every option is listed in
+[HTTP and DI](http-and-di.md#options). The required persistence is not a setting: the Host passes it to
+the authenticator, once for all Profiles. It describes the policy and does not select an OS backend.
+Memory-only mode must be intentional. The default is Protected, which needs one of the
+[protected stores](protected-storage.md). The store declares its policy through the read-only
+ITokenStore.PersistenceMode property, and construction fails when it differs from the required one.
 
 `PersistenceMode.Plaintext` selects unencrypted local persistence
 ([ADR 0005](../decisions/0005-plaintext-persistence-first.md),
 [ADR 0008](../decisions/0008-plaintext-persistence-integration.md)). `FileTokenStore`
-implements ITokenStore and declares it; profiles must require it explicitly. The
+implements ITokenStore and declares it; the Host must require it explicitly. The
 default stays Protected, so an unchosen policy fails at construction instead of
 writing plaintext. Plaintext never masquerades as Protected. The value is part of
 session-key derivation and is never renamed. See [file storage](session-file-format.md).
@@ -47,46 +51,48 @@ prevented reading that profile. One profile's failure does not fail the list. It
 performs no network I/O and propagates cancellation.
 
 The agreed composition model supports multiple named profiles with one shared
-storage/locking setup per authenticator. All profiles must match its persistence
-policy; duplicate names are rejected. Per-profile backend selection is deferred.
+storage/locking setup per authenticator. The store must match the required
+persistence; duplicate names are rejected. Per-profile backend selection is deferred.
 This policy is recorded in [ADR 0004](../decisions/0004-authenticator-storage-and-profile-scope.md);
 direct construction and persistence compatibility checks are implemented. Provider
 browser capability checks happen lazily when explicit login needs discovery.
 
-Profile construction validates local values without contacting a provider. It
-includes `openid`; `profile` and `offline_access` are opt-in. Scope collections are
-copied, distinct, ordinal, case-sensitive, and read-only. The configured issuer's
+Building the authenticator validates the settings without contacting a provider, and
+copies them; later changes have no effect. A missing or wrong option is
+`InvalidConfiguration`, and `CliAuthException.ConfigurationPath` names it. Scopes
+include `openid`; `profile` and `offline_access` are opt-in. They are distinct,
+ordinal, and case-sensitive. The configured issuer's
 original spelling is retained for exact comparison and isolation. A narrowly
 scoped IP-loopback HTTP development exception is off by default.
 
 Login flow is selected per call, not part of the account identity. Browser is the
 default. Device login requires an asynchronous presentation callback and rejects
 browser-only account hints and reauthentication options. There is no automatic flow
-fallback, and no free-form parameter dictionary: the only extra request values are the
-typed, validated `acrValues`, `maxAge`, and `claimsRequest`, and the host-chosen
-`additionalAuthorizationParameters` list with reserved names rejected
+fallback. A login call takes no free-form parameters: its only extra request values are the
+typed, validated `acrValues`, `maxAge`, and `claimsRequest`. The Profile can also set
+`AdditionalAuthorizationParameters`, a map with reserved names rejected
 ([composition](authenticator-composition.md), "MFA requests and authorization parameters").
 The presentation data includes the user code, verification URI, optional complete URI, and
 expiry, never a device code.
 
 ## Isolation and sensitive values
 
-`SessionKey.ForProfile(profile)` hashes a versioned, length-prefixed UTF-8 encoding
-of the application, profile name in lowercase, exact issuer, client, sorted scope
-set, and security policy fingerprint. Scope count is explicit; this avoids ambiguous
-field boundaries. Policy version 2 includes persistence, the loopback HTTP opt-in,
-explicitly trusted additional endpoint origins, and the fixed validation policy.
-Listing the issuer's own origin, which is always trusted, does not change the key.
-Changes to identity or policy select another key. The callback address, port, and
-path and the expiry and refresh-ahead margins are not part of the key. Browser and
-device flow share a profile's key. Sessions stored by earlier development builds
-need one new login; their old records stay in the store. To remove them, log out
-with the old build first, or delete their files from the storage directory:
-`<session key>.json` for plaintext storage, `<session key>.session` for protected
-storage. Old and new files look alike, and deleting them all costs one new login per
-profile. Keep `store.json` and, on Windows, `store.key`: protected sessions cannot be
-read without them
-([ADR 0004](../decisions/0004-authenticator-storage-and-profile-scope.md)).
+The Session key is a hash of a versioned, length-prefixed UTF-8 encoding of the Host
+ID, profile name in lowercase, exact issuer, client, sorted scope set, and security
+policy fingerprint. Scope count is explicit; this avoids ambiguous field boundaries.
+Policy version 2 includes persistence, the loopback HTTP opt-in, explicitly trusted
+additional endpoint origins, and the fixed validation policy. Listing the issuer's own
+origin, which is always trusted, does not change the key. Changes to identity or
+policy select another key. The library derives the key; a Store only receives it. The
+callback address, port, and path and the expiry and refresh-ahead margins are not part
+of the key. Browser and device flow share a profile's key. Sessions stored by earlier
+development builds need one new login; their old records stay in the store. To remove
+them, log out with the old build first, or delete their files from the storage
+directory: `<session key>.json` for plaintext storage, `<session key>.session` for
+protected storage. Old and new files look alike, and deleting them all costs one new
+login per profile. Keep `store.json` and, on Windows, `store.key`: protected sessions
+cannot be read without them ([ADR
+0004](../decisions/0004-authenticator-storage-and-profile-scope.md)).
 
 `AccessToken.Source` says where a token came from. `Stored` tokens come from a
 login or refresh and always carry `ExpiresAtUtc`; the public constructor only
@@ -132,10 +138,9 @@ The application owns output, retries, and exit codes.
 `MemoryTokenStore` implements both `ITokenStore` and `ISessionLockProvider`. Share
 the same instance for storage and coordination; different instances are isolated.
 Individual reads/replacements/deletions are atomic. Compound read/check/write
-operations require an acquired lease:
+operations require an acquired lease (the authenticator supplies `key`):
 
 ```csharp
-var key = SessionKey.ForProfile(profile);
 await using (var lease = await store.AcquireAsync(key, TimeSpan.FromSeconds(30), ct))
 {
     var session = await store.ReadAsync(key, ct);

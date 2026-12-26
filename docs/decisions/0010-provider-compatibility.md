@@ -23,14 +23,15 @@ This ADR records each provider-compatibility decision as a section, instead of o
 ### What counts as tested
 
 - A provider capability is marked ✅ in the [compatibility table](../providers/README.md) only after a passing
-  **hosted** CI run, which the table links. Local runs are recorded as local evidence and the cell stays
-  "not tested".
+  **hosted** CI run. The current state is shown by the badge of the workflow that runs the provider: CI for
+  Keycloak and Duende IdentityServer, the providers workflow for Auth0 and Entra ID. Run links already recorded
+  stay as history. Local runs are recorded as local evidence and the cell stays "not tested".
 - Every provider runs the same scenarios (`ProviderScenarios` in `tests/Bijecta.CliAuth.ProviderTests`). A
   provider declares in its definition what it cannot do, such as consent denial or session reuse, and how it
   rotates refresh tokens (*None*, *Rotates*, *Strict*). A declared absence is an explicit skip with a reason, never
   a silently missing test.
 - A provider's guide follows the [template](../providers/_template.md) and records the date, plan or version,
-  library commit, and hosted run.
+  library commit, and the badge of the workflow that runs it.
 
 ### Configuration and skip policy
 
@@ -145,7 +146,7 @@ No Core change:
 
 Without Auth0's `audience` authorization parameter, the access token Core obtains is only for Auth0's `/userinfo`,
 and a CLI that calls its own API needs a token for that API. Core sends it through the provider-neutral option in
-section 6: `OidcProfile.AdditionalAuthorizationParameters` with `("audience", "<api identifier>")`. The
+section 6: the Profile option `AdditionalAuthorizationParameters` with `"audience": "<api identifier>"`. The
 [guide](../providers/auth0.md) documents the setting. Hosted verification (the access token is a JWT whose `aud`
 contains the identifier) will be added to the provider workflow with the example CLI.
 
@@ -186,7 +187,7 @@ One Core change, approved by the maintainer on 2026-11-06:
 No Core change for the rest:
 
 - The device `verification_uri` is `https://login.microsoft.com/device`, not on the issuer's host
-  (`login.microsoftonline.com`). The existing `allowedEndpointOrigins` option covers it. The sample CLI has no
+  (`login.microsoftonline.com`). The existing `AllowedEndpointOrigins` option covers it. The sample CLI has no
   flag for that option yet.
 - Discovery has no `code_challenge_methods_supported` and no `revocation_endpoint`. Core accepts the first, and
   revocation is deferred.
@@ -219,30 +220,31 @@ name or branch enters Core (section 1 and ADR 0001).
 
 ### Additional authorization parameters (closes the `audience` question)
 
-- `OidcProfile.AdditionalAuthorizationParameters` is an ordered list of name/value pairs. It is sent on the
-  authorization request (browser), the device authorization request, and the token requests of the device and
-  refresh grants. Auth0 requires `audience` on the first two; sending it on refresh is harmless and keeps the
-  audience stable. It is the typed option section 1 asked for, not a free-form dictionary: names are validated
-  and Core's own parameters cannot be overridden.
-- A name is non-empty and URL-safe, unique, and not reserved. Reserved names are the ones Core owns:
+- The Profile option `AdditionalAuthorizationParameters` is a map of names to values; their order has no
+  meaning. It is sent on the authorization request (browser), the device authorization request, and the token
+  requests of the device and refresh grants. Auth0 requires `audience` on the first two; sending it on refresh is
+  harmless and keeps the audience stable. It is the typed option section 1 asked for, not an open dictionary:
+  names are validated and Core's own parameters cannot be overridden.
+- A name is non-empty and URL-safe, and not reserved. Reserved names are the ones Core owns:
   `client_id`, `redirect_uri`, `response_type`, `scope`, `state`, `nonce`, `code_challenge`,
   `code_challenge_method`, `prompt`, `login_hint`, `acr_values`, `max_age`, `claims`, `grant_type`, `code`,
   `code_verifier`, `refresh_token`, `device_code`, `request`, `request_uri`, and the client authentication names
   `client_secret`, `client_assertion`, and `client_assertion_type`. Core is a public client and never sends a
-  secret or assertion, so a host cannot add one through this list (section 5). Invalid names are
+  secret or assertion, so a host cannot add one through this map (section 5). Invalid names are
   `InvalidConfiguration`. Values are never echoed in errors, `ToString`, or debugger views.
-- The list is not part of the session key: changing it does not orphan a stored session, and a stored token keeps
+- The map is not part of the session key: changing it does not orphan a stored session, and a stored token keeps
   the audience it was issued for until the user logs in again.
-- Not chosen: RFC 8707 `resource` as a typed option (Auth0 uses `audience`, and several providers differ; this list
+- Not chosen: RFC 8707 `resource` as a typed option (Auth0 uses `audience`, and several providers differ; this map
   carries either) and a dictionary of arbitrary extra parameters on the login call (those would bypass the
   reserved-name check).
 
 ### MFA requests
 
-- `OidcProfile` and `LoginOptions` accept `acrValues` (ordered), `maxAge` (whole seconds, 0 to 30 days), and
-  `claimsRequest` (one JSON object of at most 8 KiB, sent as given). A login's value replaces the profile default
-  for that login; there is no merging. They are sent on the authorization request and the device authorization
-  request. `prompt=login` stays `LoginOptions.ForceReauthentication`. MFA itself happens on the provider's page.
+- A Profile takes `AcrValues` (ordered), `MaxAgeSeconds` (0 to 30 days), and `ClaimsRequest` (one JSON object
+  of at most 8 KiB as text, sent as given). `LoginOptions` takes `acrValues`, `maxAge` (whole seconds), and
+  `claimsRequest`. A login's value replaces the profile default for that login; there is no merging. They are
+  sent on the authorization request and the device authorization request. `prompt=login` stays
+  `LoginOptions.ForceReauthentication`. MFA itself happens on the provider's page.
 - **acr is a strict ordinal match.** When acr values were requested, the ID token's `acr` must be present and equal
   one of them (maintainer decision, 2026-12-06). There is no "also accept" list and no host callback yet; a
   per-profile list of accepted values could be added later without breaking this. Provider fixtures must be

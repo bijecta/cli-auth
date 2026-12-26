@@ -23,20 +23,21 @@ Resolve profile names ignoring case and reject duplicate names during local
 configuration (see "Session identity and Profile names" below). Session keys isolate
 records within the store.
 
-All profiles must require the persistence policy supported by the selected storage
-setup. Reject incompatible combinations as InvalidConfiguration rather than
-changing storage behavior or falling back. ITokenStore.PersistenceMode declares the
-backend's immutable policy without I/O, and construction checks it against every
-profile. This declaration is an extension contract, not certification of a custom
-backend's security.
+The Host requires one persistence policy for all its profiles, and the selected
+storage setup must provide it. Reject an incompatible combination as
+InvalidConfiguration rather than changing storage behavior or falling back.
+ITokenStore.PersistenceMode declares the backend's immutable policy without I/O, and
+construction checks it against the required one. This declaration is an extension
+contract, not certification of a custom backend's security.
 
-Direct construction is the foundation. Optional DI registration will compose the
-same dependencies rather than becoming a Core requirement. Construction performs
-local validation only; provider discovery remains lazy under ADR 0002. Protocol
-adapters remain internal under ADRs 0001 and 0003. CliAuthenticator accepts profiles,
-a store, optional matching locks, optional browser/clock, and a lock timeout. If the
-store implements the lock provider, use that canonical provider and reject a
-conflicting one; other stores require explicit matching locks.
+Direct construction is the foundation. Optional DI registration will compose the same
+dependencies rather than becoming a Core requirement. Construction performs local
+validation only; provider discovery remains lazy under ADR 0002. Protocol adapters
+remain internal under ADRs 0001 and 0003. CliAuthenticator accepts the Host's
+settings, a store, the required persistence, optional matching locks, optional
+browser/clock, and a lease timeout. If the store implements the lock provider, use
+that canonical provider and reject a conflicting one; other stores require explicit
+matching locks.
 
 Applications needing different backends can create separate authenticators. If
 instances share a store, they must also share its coordination domain; separate
@@ -90,7 +91,7 @@ Subscriptions and tenants (`az account set`) are host logic. Core never models t
 
 A Session key says whose Session a record is and what it may trust. It covers:
 
-- the application ID;
+- the Host ID;
 - the Profile name in lowercase;
 - the issuer as written;
 - the client ID;
@@ -126,6 +127,27 @@ for plaintext storage, `<session key>.session` for protected storage. Old and ne
 files look alike, and deleting them all costs one new Login per Profile. Keep
 `store.json` and, on Windows, `store.key`: protected Sessions cannot be read without
 them. Nothing has been released to NuGet.
+
+## One definition for a Host (2026-12-25)
+
+A Host defines itself once, in code or configuration, with one set of types in Core:
+
+- `CliAuthSettings` holds the Host ID (`HostId`) and the Profiles by name.
+- `CliAuthProfileSettings` holds every option of one Profile. An unset option takes
+  its default. Durations are whole seconds with the unit in the name, so that a
+  configured number cannot be read as days.
+- The required persistence belongs to the Host. It is given once, in code, and
+  defaults to `Protected`. Configuration cannot set it, so a config file cannot move
+  a Host to plaintext storage.
+
+The authenticator validates and copies the settings when it is built. The validated
+form of a Profile is internal. A configuration error names the option in
+`CliAuthException.ConfigurationPath` and never repeats its value.
+
+`HostId` replaces the application ID. The new name avoids confusion with the client
+ID that some providers call an application ID. This did not change the Session key:
+the Host ID takes the place the application ID had, and the persistence policy is
+still part of the key.
 
 ## Related subsequent decision
 

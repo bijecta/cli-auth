@@ -8,6 +8,10 @@ Libraries that let a .NET command-line tool log its users in through their own O
 The developer's command-line tool that embeds these libraries and owns commands, output, and user interaction.
 _Avoid_: Application, app, consumer
 
+**Host ID**:
+The Host's fixed, non-secret identifier, which keeps its Sessions apart from other Hosts' Sessions in the same Store.
+_Avoid_: Application ID, client ID
+
 **User**:
 The person who logs in through the Host.
 

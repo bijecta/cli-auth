@@ -12,14 +12,20 @@ Silent refresh is implemented ([ADR 0009](../decisions/0009-silent-refresh.md));
 ## Host usage
 
 ```csharp
-var profile = new OidcProfile(
-    applicationId: "example.my-cli",
-    profileName: "work",
-    issuer: new Uri("https://id.example.test/realm"),
-    clientId: "registered-public-cli",
-    scopes: ["api.read"],
-    persistence: PersistenceMode.MemoryOnly);
-var auth = new CliAuthenticator([profile], new MemoryTokenStore());
+var settings = new CliAuthSettings
+{
+    HostId = "example.my-cli",
+    Profiles =
+    {
+        ["work"] = new()
+        {
+            Issuer = "https://id.example.test/realm",
+            ClientId = "registered-public-cli",
+            Scopes = ["api.read"]
+        }
+    }
+};
+var auth = new CliAuthenticator(settings, new MemoryTokenStore(), PersistenceMode.MemoryOnly);
 
 var login = await auth.LoginAsync("work", new LoginOptions(), ct);
 var token = await auth.GetAccessTokenAsync("work", ct);
@@ -30,18 +36,18 @@ await auth.LogoutAsync("work", new LogoutOptions(), ct);
 Constructing the authenticator performs no discovery or storage I/O. Explicit
 browser login does discovery, binds the callback, and opens the browser. The default
 callback is an OS-assigned port on `http://127.0.0.1:{port}/callback/`. If your provider
-requires an exact registered port, configure `new BrowserCallbackOptions(43821)`
+requires an exact registered port, set `CallbackPort = 43821` on the Profile
 and register that single callback. Do not use broad redirect wildcards.
 
-An issuer normally uses HTTPS. `allowLoopbackHttp: true` is a per-profile development
+An issuer normally uses HTTPS. `AllowLoopbackHttp = true` is a per-profile development
 exception for IP-literal loopback only; it does not disable certificate validation.
 Discovered endpoints must share the issuer origin unless the profile explicitly
-supplies additional `allowedEndpointOrigins`. That trust policy is copied, validated,
+supplies additional `AllowedEndpointOrigins`. That trust policy is copied, validated,
 and included in the session key. Configure only origins you trust.
 
-Configuration-file loading belongs to the host CLI. It can bind JSON/environment
-settings and construct OidcProfile, or use code directly; Core does not choose file
-paths, a configuration framework, precedence rules, or OS storage for the host.
+Configuration-file loading belongs to the host CLI. It can pass an `IConfiguration` section
+to Extensions ([HTTP and DI](http-and-di.md#settings-from-configuration)) or write the settings in code;
+Core does not choose file paths, a configuration framework, precedence rules, or OS storage for the host.
 The sample's issuer/client/scope arguments are public configuration used to exercise
 this milestone. A file-based sample can follow independently; tokens and secrets
 must never become command-line options.

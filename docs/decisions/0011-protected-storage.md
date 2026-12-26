@@ -15,7 +15,7 @@ in plaintext files is unlikely to pass a team's security review.
 What already exists and must keep working:
 
 - `ITokenStore` and `ISessionLockProvider` in Core; `PersistenceMode.Protected` is already the
-  `OidcProfile` default and part of session-key derivation.
+  default required persistence and part of session-key derivation.
 - `FileTokenStore` (plaintext): bounded reads, staged and flushed writes with atomic replacement (native
   publication on Windows), logout by deletion, orphaned staging cleanup, private-location checks
   (ADR 0008), and cross-process leases (ADR 0006), all tested on Ubuntu, Windows, and macOS, including
@@ -45,9 +45,9 @@ is reused unchanged.
 Each is a public sealed class implementing `ITokenStore` and `ISessionLockProvider`, declares
 `PersistenceMode.Protected` without I/O, and takes an absolute storage directory like `FileTokenStore`.
 Each is marked `[SupportedOSPlatform]` for its OS, so the platform analyzer flags misuse at build time;
-constructing one on another OS throws `CliAuthException(StorageUnavailable)`. Selection stays explicit
-and two-sided (ADR 0008): the profile requires `Protected`, the host passes one of these stores. Nothing
-selects a backend by OS, and there is no fallback to plaintext.
+constructing one on another OS throws `CliAuthException(StorageUnavailable)`. Selection stays explicit and
+two-sided (ADR 0008): the host requires `Protected` and passes one of these stores. Nothing selects a
+backend by OS, and there is no fallback to plaintext.
 
 Each store also has a static availability probe, `ProbeAsync(CancellationToken)`, returning Core's new
 `ProtectedStoreAvailability` enum (`Available`, `ServiceMissing` for a missing library or Secret Service,

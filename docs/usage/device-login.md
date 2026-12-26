@@ -8,7 +8,8 @@ in the sample. Sessions from either flow refresh silently ([ADR 0009](../decisio
 ## Host usage
 
 ```csharp
-var auth = new CliAuthenticator([profile], new MemoryTokenStore());
+// settings holds a Profile named "work"; see browser login.
+var auth = new CliAuthenticator(settings, new MemoryTokenStore(), PersistenceMode.MemoryOnly);
 var login = await auth.LoginAsync("work", new LoginOptions(
     flow: LoginFlow.Device,
     deviceAuthorizationHandler: (prompt, ct) =>
@@ -47,7 +48,7 @@ The sample does this when `--flow` is omitted and prints the reason.
 3. `DeviceAuthenticationProtocol` uses Duende's public-client endpoint helpers. It
    validates the authorization response and presentation URIs before calling the host.
    Verification origins must match the issuer or an explicitly configured
-   `allowedEndpointOrigins` entry. HTTPS is required except the profile's explicit
+   `AllowedEndpointOrigins` entry. HTTPS is required except the profile's explicit
    IP-loopback development exception. No client secret is sent.
 4. The provider lifetime includes authorization-request latency and presentation.
    Monotonic elapsed time and a cancellation deadline prevent late polling. Each HTTP

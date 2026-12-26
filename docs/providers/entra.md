@@ -54,12 +54,15 @@ One registered `http://127.0.0.1/callback/` therefore serves any `--callback-por
 port. The tests pass a fixed port (43823) only to keep their configuration the same as Auth0's.
 
 The portal's redirect URI form does not accept `127.0.0.1` for every platform. Add the URI in the app's
-**Manifest** instead (on the *Microsoft Graph App Manifest* tab), then save:
+**Manifest** instead (on the *Microsoft Graph App Manifest* tab). Set the `publicClient` property as below, leave
+the rest of the manifest unchanged, then save:
 
 ```json
-"publicClient": {
-    "redirectUris": [ "http://127.0.0.1/callback/" ]
-},
+{
+    "publicClient": {
+        "redirectUris": [ "http://127.0.0.1/callback/" ]
+    }
+}
 ```
 
 Afterwards, **Authentication** lists it under *Mobile and desktop applications*. Keep `http`, `127.0.0.1` rather
@@ -83,8 +86,9 @@ automated tests use the same public API.
 Turn on **Allow public client flows** on the device registration. The `verification_uri` Entra returns is
 `https://login.microsoft.com/device`, which is not on the issuer's host (`login.microsoftonline.com`). Core only
 shows the user provider URLs from trusted origins, so the profile must list that origin in
-`allowedEndpointOrigins` (see below). Otherwise login fails with `DestinationNotAllowed` before a code is shown.
-The sample CLI has no option for this yet, so its `--flow device` does not work against Entra.
+`AllowedEndpointOrigins` (see [Profile settings](#profile-settings)). Otherwise login fails with
+`DestinationNotAllowed` before a code is shown. The sample CLI has no option for this yet, so its `--flow
+device` does not work against Entra.
 
 On the verification page the user enters the code, signs in, and approves on **Approve sign-in on another device**
 (older pages ask "Are you trying to sign in to …?"). The page then says the user may close the window.
@@ -103,20 +107,53 @@ On the verification page the user enters the code, signs in, and approves on **A
 - **Lifetimes.** Access tokens last 60–90 minutes (about 71 in the test run), and the ID token lasts 1 hour. The
   refresh test moves the clock forward instead of waiting. At just before access-token expiry, the refreshed ID
   token would look expired, so the Entra tests move the clock into the 30-minute early-refresh window instead
-  (`refreshAhead`). Real refreshes happen at real time and need none of this. Changing token lifetimes in Entra
-  needs a premium licence.
+  (`RefreshAheadSeconds`). Real refreshes happen at real time and need none of this. Changing token lifetimes in
+  Entra needs a premium licence.
 
-## `OidcProfile` settings
+## Profile settings
 
 The issuer is `https://login.microsoftonline.com/<tenant-id>/v2.0`, exactly as the tenant's discovery document
 reports it. The library compares issuers exactly, so only single-tenant issuers work. The `common` and
 `organizations` endpoints report a `{tenantid}` template as their issuer, so discovery fails with `DiscoveryFailed`.
 
+`AllowedEndpointOrigins` is needed for the device flow only: the verification page is on another host.
+
+In code:
+
 ```csharp
-new OidcProfile("<application>", "<profile>", new Uri("https://login.microsoftonline.com/<tenant-id>/v2.0"),
-    "<client-id>", scopes: ["profile", "offline_access"], persistence: PersistenceMode.Plaintext,
-    // Needed for the device flow only: the verification page is on another host.
-    allowedEndpointOrigins: [new Uri("https://login.microsoft.com")]);
+var settings = new CliAuthSettings
+{
+    HostId = "<host-id>",
+    Profiles =
+    {
+        ["<profile>"] = new()
+        {
+            Issuer = "https://login.microsoftonline.com/<tenant-id>/v2.0",
+            ClientId = "<client-id>",
+            Scopes = ["profile", "offline_access"],
+            AllowedEndpointOrigins = ["https://login.microsoft.com"]
+        }
+    }
+};
+```
+
+Or in configuration, under the section you pass to `AddSettings`
+(see [HTTP and DI](../usage/http-and-di.md#settings-from-configuration)):
+
+```json
+{
+  "Auth": {
+    "HostId": "<host-id>",
+    "Profiles": {
+      "<profile>": {
+        "Issuer": "https://login.microsoftonline.com/<tenant-id>/v2.0",
+        "ClientId": "<client-id>",
+        "Scopes": ["profile", "offline_access"],
+        "AllowedEndpointOrigins": ["https://login.microsoft.com"]
+      }
+    }
+  }
+}
 ```
 
 ## Integration test variables
@@ -149,7 +186,7 @@ Consent denial is skipped: admin consent is granted, so the user is never asked.
 | Symptom | `AuthErrorCode` | Cause and fix |
 |---|---|---|
 | "More information required" after the password | `LoginTimedOut` (`BrowserUnavailable` in automated tests) | Security defaults, password-reset registration, a registration campaign, or a Conditional Access policy asks for MFA. Turn them off for the test user (see [Prerequisites](#prerequisites)). The user's **Sign-in logs** name the cause. |
-| Device login fails before a code is shown | `DestinationNotAllowed` | Add `https://login.microsoft.com` to `allowedEndpointOrigins`. |
+| Device login fails before a code is shown | `DestinationNotAllowed` | Add `https://login.microsoft.com` to `AllowedEndpointOrigins`. |
 | Device login fails with `unauthorized_client` | `ProtocolFailure` | Turn on **Allow public client flows** on the device registration. |
 | Entra shows "The redirect URI … does not match" | `LoginTimedOut` (`BrowserUnavailable` in automated tests) | Register exactly `http://127.0.0.1/callback/` through the manifest. |
 | Login fails with a `common` or `organizations` issuer | `DiscoveryFailed` | Discovery reports the `{tenantid}` template, which does not equal the configured issuer. Use the tenant-specific issuer; multi-tenant issuers are not supported. |

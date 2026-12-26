@@ -77,22 +77,35 @@ deadlines, size bounds, and redirect policy on a client the host configured).
 ## Integration layer (2026-12)
 
 Extensions holds the optional host integration: dependency injection and a token-attaching handler. It depends on
-Core plus `Microsoft.Extensions.*` packages only (a unit test pins this), and uses only Core's public API.
+Core plus `Microsoft.Extensions.*` packages only (a unit test pins this).
+
+It composes the authenticator through Core's public API. It also uses a few Core internals
+(`InternalsVisibleTo`), so that a binding error has the same fixed messages and configuration path as a
+validation error, without a public way to put text into a `CliAuthException`. Both packages ship at the same
+version.
 
 ### Dependency injection
 
 `AddCliAuth(Action<CliAuthBuilder>)` registers one singleton `ICliAuthenticator` composed from the same public
-pieces as direct construction: profiles, store, optional locks, browser, host `HttpMessageHandler`, and
-`TimeProvider` (a registered one is used when the builder names none).
+pieces as direct construction: settings, store, required persistence, optional locks, lease timeout, browser,
+host `HttpMessageHandler`, and `TimeProvider` (a registered one is used when the builder names none).
+
+A Host describes itself with `CliAuthSettings` and `CliAuthProfileSettings`, which are Core's public types and
+have no dependency on `Microsoft.Extensions.*`. The validated form of a Profile and the derivation of the
+Session key are internal to Core; a Store only receives a key
+([ADR 0004](0004-authenticator-storage-and-profile-scope.md)).
 
 - **Storage stays explicit.** There is no default store; a missing store, or no profile, is
   `InvalidConfiguration` when the authenticator is first resolved, not at registration. The host owns and
   disposes stores and handlers the factories return.
-- **Configuration binding is source-generated.** `AddProfiles(IConfiguration)` binds each child of a section
-  (key = profile name) to `CliAuthProfileSettings` with the configuration binding generator
+- **Configuration binding is strict and source-generated.** `AddSettings(IConfiguration)` binds the whole
+  section to `CliAuthSettings` with the configuration binding generator
   (`EnableConfigurationBindingGenerator`), so there is no reflection and the library analysis step stays at zero
-  warnings. `ToProfile` delegates validation to the `OidcProfile` constructor; a binder or validation failure
-  surfaces as `InvalidConfiguration` and never echoes a configured value (the binder's own messages can quote it).
+  warnings. An unknown option is an error. The binder drops a known option of the wrong shape without an error,
+  such as text where a list belongs, so Extensions checks shapes too. It never forwards the binder's message,
+  which can quote a configured value; it reports only the path of the option at fault. Core validates the values.
+- **Sources are combined, never merged per Profile.** A Host can add settings in code and from configuration. A
+  Profile name or a `HostId` given by two sources is an error.
 - **The handler is a client builder extension.** `AddCliAuthHandler(profile, origins)` adds `CliAuthHandler` to an
   `HttpClientFactory` client and takes the authenticator from the container.
 

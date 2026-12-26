@@ -63,13 +63,13 @@ Consequences of holding the lease throughout:
 
 A profile gets a second, wider margin, modelled on the AWS CLI:
 
-- **Hard margin:** the existing `ExpiryMargin`. Inside it, the cached token is not
-  returned. A refresh must succeed, or the call fails.
-- **Early-refresh margin:** new `OidcProfile.RefreshAhead`, default 5 minutes,
-  between `ExpiryMargin` and 30 minutes. Setting it equal to `ExpiryMargin` turns
-  early refresh off. Inside it but outside the hard margin, the call tries to
-  refresh. If that attempt fails transiently (see below), the call returns the
-  current, still-valid token instead of an error.
+- **Hard margin:** the existing `ExpiryMarginSeconds`. Inside it, the cached token
+  is not returned. A refresh must succeed, or the call fails.
+- **Early-refresh margin:** `RefreshAheadSeconds`, default 300 (5 minutes), from
+  `ExpiryMarginSeconds` to 1800 (30 minutes). Setting it equal to
+  `ExpiryMarginSeconds` turns early refresh off. Inside it but outside the hard
+  margin, the call tries to refresh. If that attempt fails transiently (see
+  below), the call returns the current, still-valid token instead of an error.
 
 A token whose total lifetime is shorter than the early margin (Keycloak's default
 access token lives 5 minutes) would otherwise be refreshed on every call. The
@@ -91,7 +91,7 @@ outside the hard margin and never refresh or touch the network.
 | Transient: connection failure, timeout, provider 5xx, `temporarily_unavailable`, discovery failure | Kept | Early margin: the current token. Hard margin: `NetworkFailure` or `DiscoveryFailed`. |
 | Cancellation by the caller before the provider answers | Kept | `OperationCanceledException` |
 | Cancellation or deadline after the provider answered | Validated and committed as above, since the refresh token may have rotated | As above |
-| New token lifetime not longer than `ExpiryMargin` | The successful refresh is still committed | `TokenLifetimeTooShort`, after one refresh, never a loop (TOK-01) |
+| New token lifetime not longer than `ExpiryMarginSeconds` | The successful refresh is still committed | `TokenLifetimeTooShort`, after one refresh, never a loop (TOK-01) |
 | Commit fails after the provider answered | Unchanged on disk | `StorageUnavailable` (or the store's error); the new token is not returned |
 
 A failed commit after a rotated refresh token leaves the old token on disk. The
@@ -168,7 +168,7 @@ coordinates on its own. This can be revisited if a real consumer needs it.
 
 ### Environment-variable override (2026-12-06)
 
-- Opt-in per profile: `OidcProfile.AccessTokenEnvironmentVariable` names a variable the
+- Opt-in per profile: the `AccessTokenEnvironmentVariable` option names a variable the
   host chooses; `null` (the default) turns the feature off. It is not part of the session
   key, because it changes nothing that is stored.
 - When the variable holds a non-blank value, token acquisition returns it before any lock,
