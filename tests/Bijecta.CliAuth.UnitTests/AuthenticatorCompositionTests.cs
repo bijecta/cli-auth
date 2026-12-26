@@ -74,8 +74,12 @@ public sealed class AuthenticatorCompositionTests
     [InlineData(2147483648)]
     public void RejectsInvalidLockTimeouts(long milliseconds)
     {
-        AssertConfiguration(() => new CliAuthenticator([Profile()], new MemoryTokenStore(), new Protocol(),
-            sessionLeaseTimeout: TimeSpan.FromMilliseconds(milliseconds)));
+        var error = Assert.Throws<CliAuthException>(() => new CliAuthenticator([Profile()], new MemoryTokenStore(),
+            new Protocol(), sessionLeaseTimeout: TimeSpan.FromMilliseconds(milliseconds)));
+
+        Assert.Equal("The session lease timeout is out of range.", error.Message);
+        Assert.Equal(AuthErrorCode.InvalidConfiguration, error.ErrorCode);
+        Assert.Null(error.ConfigurationPath);
     }
 
     [Fact]

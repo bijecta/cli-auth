@@ -6,6 +6,9 @@ public sealed class ProfileDefinitionTests
 {
     private const string Issuer = "Profiles:work:Issuer";
 
+    private const string LoopbackOrigins =
+        "must contain only absolute HTTPS origins, or HTTP origins with a literal loopback address, without a path.";
+
     private sealed record Case(Action<CliAuthSettings> Change, string Path, string Problem);
 
     // Keyed by name and built in code: a lone surrogate does not survive attribute metadata.
@@ -38,6 +41,8 @@ public sealed class ProfileDefinitionTests
             "Issuer", ConfigurationProblem.IssuerOrLoopback),
         ["Issuer text with loopback"] = Option(p => { p.Issuer = "not a url"; p.AllowLoopbackHttp = true; },
             "Issuer", ConfigurationProblem.IssuerOrLoopback),
+        ["Issuer invalid international name"] = Option(p => { p.Issuer = "http://xn--é/"; p.AllowLoopbackHttp = true; },
+            "Issuer", ConfigurationProblem.IssuerOrLoopback),
         ["ClientId null"] = Option(p => p.ClientId = null, "ClientId", ConfigurationProblem.Required),
         ["ClientId blank"] = Option(p => p.ClientId = " ", "ClientId", ConfigurationProblem.Identifier),
         ["Scopes space"] = Option(p => p.Scopes = ["a b"], "Scopes", ConfigurationProblem.Scopes),
@@ -60,6 +65,15 @@ public sealed class ProfileDefinitionTests
             "AllowedEndpointOrigins", ConfigurationProblem.Origins),
         ["origin relative"] = Option(p => p.AllowedEndpointOrigins = ["x"], "AllowedEndpointOrigins", ConfigurationProblem.Origins),
         ["origin null entry"] = Option(p => p.AllowedEndpointOrigins = [null!], "AllowedEndpointOrigins", ConfigurationProblem.Origins),
+        ["origin with path and loopback"] = Option(
+            p => (p.AllowedEndpointOrigins, p.AllowLoopbackHttp) = (["https://x.test/path"], true),
+            "AllowedEndpointOrigins", LoopbackOrigins),
+        ["origin private address"] = Option(
+            p => (p.AllowedEndpointOrigins, p.AllowLoopbackHttp) = (["http://10.0.0.1"], true),
+            "AllowedEndpointOrigins", LoopbackOrigins),
+        ["origin invalid international name"] = Option(
+            p => (p.AllowedEndpointOrigins, p.AllowLoopbackHttp) = (["http://xn--é"], true),
+            "AllowedEndpointOrigins", LoopbackOrigins),
         ["margin low"] = Option(p => p.ExpiryMarginSeconds = -1, "ExpiryMarginSeconds", ConfigurationProblem.ExpiryMargin),
         ["margin high"] = Option(p => p.ExpiryMarginSeconds = 301, "ExpiryMarginSeconds", ConfigurationProblem.ExpiryMargin),
         ["refresh low"] = Option(p => p.RefreshAheadSeconds = 59, "RefreshAheadSeconds", ConfigurationProblem.RefreshAhead),
@@ -69,6 +83,8 @@ public sealed class ProfileDefinitionTests
         ["max age low"] = Option(p => p.MaxAgeSeconds = -1, "MaxAgeSeconds", ConfigurationProblem.MaxAge),
         ["max age high"] = Option(p => p.MaxAgeSeconds = 2592001, "MaxAgeSeconds", ConfigurationProblem.MaxAge),
         ["variable empty"] = Option(p => p.AccessTokenEnvironmentVariable = "",
+            "AccessTokenEnvironmentVariable", ConfigurationProblem.EnvironmentVariable),
+        ["variable blank"] = Option(p => p.AccessTokenEnvironmentVariable = " ",
             "AccessTokenEnvironmentVariable", ConfigurationProblem.EnvironmentVariable),
         ["variable equals"] = Option(p => p.AccessTokenEnvironmentVariable = "A=B",
             "AccessTokenEnvironmentVariable", ConfigurationProblem.EnvironmentVariable),
@@ -188,6 +204,8 @@ public sealed class ProfileDefinitionTests
     [InlineData("client_secret")]
     [InlineData("client_assertion")]
     [InlineData("client_assertion_type")]
+    [InlineData("CLIENT_ID")]
+    [InlineData("Scope")]
     [InlineData("")]
     [InlineData("a b")]
     [InlineData("a&b")]

@@ -59,7 +59,7 @@ public sealed class CliAuthProfileSettings
     public int? RefreshAheadSeconds { get; set; }
 
     /// <summary>
-    /// An optional environment variable name (non-empty, without <c>=</c> or control characters; unset disables the
+    /// An optional environment variable name (non-blank, without <c>=</c> or control characters; unset disables the
     /// override). When it holds a non-blank value, token acquisition returns that value, with surrounding whitespace
     /// trimmed, as an <see cref="AccessTokenSource.Environment"/> token without reading storage, taking locks, or using
     /// the network; the stored session is left untouched. A blank value is ignored. Login and logout are unaffected.

@@ -16,8 +16,23 @@ internal static class SettingsBinder
 
     internal static readonly string[] MapOptions = [nameof(CliAuthProfileSettings.AdditionalAuthorizationParameters)];
 
+    // A blank value would otherwise count as unset and could drop a rule, such as a new login after MaxAgeSeconds.
+    internal static readonly string[] NumberAndBooleanOptions =
+    [
+        nameof(CliAuthProfileSettings.CallbackPort), nameof(CliAuthProfileSettings.AllowLoopbackHttp),
+        nameof(CliAuthProfileSettings.ExpiryMarginSeconds), nameof(CliAuthProfileSettings.RefreshAheadSeconds),
+        nameof(CliAuthProfileSettings.MaxAgeSeconds)
+    ];
+
     internal static CliAuthSettings Bind(IConfiguration section)
     {
+        if (section is IConfigurationSection own && !string.IsNullOrWhiteSpace(own.Value))
+        {
+            throw CliAuthException.SectionNotAMap();
+        }
+
+        // Before binding, which would report the options of a list's entry as unknown.
+        CheckNoLists(section);
         CliAuthSettings settings;
         try
         {
@@ -79,6 +94,36 @@ internal static class SettingsBinder
     private static int Position(IConfiguration parent, string name) =>
         parent.GetChildren().TakeWhile(child => !child.Key.Equals(name, StringComparison.OrdinalIgnoreCase)).Count() + 1;
 
+    // A list always has an entry "0", so a child of that name shows a map written as a list. Code is not restricted.
+    private static void CheckNoLists(IConfiguration section)
+    {
+        var profiles = section.GetSection(nameof(CliAuthSettings.Profiles));
+        RequireNoIndex(profiles, nameof(CliAuthSettings.Profiles));
+        var position = 0;
+        foreach (var profile in profiles.GetChildren())
+        {
+            var path = ProfilePath(profile.Key, ++position);
+            foreach (var option in profile.GetChildren())
+            {
+                if (MapOptions.Contains(option.Key, StringComparer.OrdinalIgnoreCase))
+                {
+                    RequireNoIndex(option, $"{path}:{option.Key}");
+                }
+            }
+        }
+    }
+
+    private static void RequireNoIndex(IConfigurationSection map, string path)
+    {
+        if (map.GetChildren().Any(child => child.Key == "0"))
+        {
+            throw CliAuthException.InvalidOption(path, ConfigurationProblem.NotAMap);
+        }
+    }
+
+    private static string ProfilePath(string name, int position) => string.Create(CultureInfo.InvariantCulture,
+        $"{nameof(CliAuthSettings.Profiles)}:{ConfigurationProblem.Segment(name, position)}");
+
     // Strict mode drops a known option in the wrong shape without an error. Every key is a known option by now.
     private static void CheckShapes(IConfiguration section)
     {
@@ -92,8 +137,7 @@ internal static class SettingsBinder
         var position = 0;
         foreach (var profile in profiles.GetChildren())
         {
-            var path = string.Create(CultureInfo.InvariantCulture,
-                $"{nameof(CliAuthSettings.Profiles)}:{ConfigurationProblem.Segment(profile.Key, ++position)}");
+            var path = ProfilePath(profile.Key, ++position);
             RequireNoText(profile, path);
             foreach (var option in profile.GetChildren())
             {
@@ -133,6 +177,11 @@ internal static class SettingsBinder
                 option.Key.Equals(nameof(CliAuthProfileSettings.ClaimsRequest), StringComparison.OrdinalIgnoreCase)
                     ? ConfigurationProblem.ClaimsNotText
                     : ConfigurationProblem.NotASingleValue);
+        }
+        else if (option.Value is { } value && string.IsNullOrWhiteSpace(value) &&
+            NumberAndBooleanOptions.Contains(option.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            throw CliAuthException.InvalidOption(path, ConfigurationProblem.WrongType);
         }
     }
 }

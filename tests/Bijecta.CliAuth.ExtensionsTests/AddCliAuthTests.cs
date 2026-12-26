@@ -91,9 +91,103 @@ public sealed class AddCliAuthTests
     [Fact]
     public void MissingTokenStoreFailsAtResolveWithInvalidConfiguration()
     {
+        var ex = Resolve(b => b.AddSettings(Settings()));
+        AssertSentence(ex, "No token store is configured.");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void InvalidSettingsAreReportedBeforeAnyFactoryRuns(bool storeThrows)
+    {
+        var calls = new List<string>();
+        var settings = Settings();
+        settings.Profiles["work"].Issuer = "not a url";
+
+        var ex = Resolve(b => b.AddSettings(settings)
+            .RequirePersistence(PersistenceMode.MemoryOnly)
+            .UseTokenStore(_ =>
+            {
+                calls.Add("store");
+                return storeThrows ? throw new InvalidOperationException("store") : new MemoryTokenStore();
+            })
+            .UseSessionLocks(_ =>
+            {
+                calls.Add("locks");
+                return new MemoryTokenStore();
+            })
+            .UseHttpMessageHandler(_ =>
+            {
+                calls.Add("handler");
+                return new CapturingHandler();
+            }));
+
+        Assert.Equal("Profiles:work:Issuer", ex.ConfigurationPath);
+        Assert.Empty(calls);
+    }
+
+    [Fact]
+    public void InvalidSettingsAreReportedBeforeAMissingStore()
+    {
         var ex = Resolve(b => b.AddSettings(new CliAuthSettings()));
-        Assert.Equal(AuthErrorCode.InvalidConfiguration, ex.ErrorCode);
-        Assert.Null(ex.ConfigurationPath);
+
+        Assert.Equal("HostId is required.", ex.Message);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ASectionWithATextValueIsReported(bool otherSource)
+    {
+        var section = new ConfigurationBuilder()
+            .AddInMemoryCollection([KeyValuePair.Create("Auth", (string?)"secret")])
+            .Build()
+            .GetSection("Auth");
+
+        var ex = Resolve(b =>
+        {
+            Memory(b).AddSettings(section);
+            if (otherSource)
+            {
+                b.AddSettings(Settings());
+            }
+        });
+
+        AssertSentence(ex, "The settings section must be a map of names to values.");
+        AssertNoEcho(ex, "secret");
+    }
+
+    [Fact]
+    public async Task AMissingSectionBesideAnotherSourceIsAllowed()
+    {
+        var names = await ProfileNames(b => Memory(b)
+            .AddSettings(Settings())
+            .AddSettings(new ConfigurationBuilder().Build().GetSection("Auth")));
+
+        Assert.Equal(["work"], names);
+    }
+
+    [Fact]
+    public async Task OtherAllDigitNamesAreValid()
+    {
+        var values = Valid("Profiles:work:AdditionalAuthorizationParameters:123456", "x");
+        values["Profiles:work:AdditionalAuthorizationParameters:00"] = "x";
+        values["Profiles:123456:Issuer"] = "https://id.example.test";
+        values["Profiles:123456:ClientId"] = "client";
+
+        var names = await ProfileNames(b => Memory(b).AddSettings(Section(values)));
+
+        Assert.Equal(["123456", "work"], names);
+    }
+
+    [Fact]
+    public void AProfileAndAParameterNamedZeroAreAllowedInCode()
+    {
+        var settings = Settings("example.app", "0");
+        settings.Profiles["0"].AdditionalAuthorizationParameters = new() { ["0"] = "x" };
+        using var provider = Provider(b => Memory(b).AddSettings(settings));
+
+        Assert.NotNull(provider.GetRequiredService<ICliAuthenticator>());
     }
 
     [Fact]
@@ -232,13 +326,31 @@ public sealed class AddCliAuthTests
     [InlineData("HostIdd", null, "HostIdd is not a known option.")]
     [InlineData("Profiles:work:Scopez", null, "Profiles:work:Scopez is not a known option.")]
     [InlineData("Profiles:work:Foo:bar", "secret", "Profiles:work:Foo is not a known option.")]
+    // A list always has an entry 0, so a map written as a list is found by that name.
+    [InlineData("Profiles:work:AdditionalAuthorizationParameters:0", "secret=x",
+        "Profiles:work:AdditionalAuthorizationParameters must be a map of names to values.")]
+    [InlineData("Profiles:work:AdditionalAuthorizationParameters:0:name", "secret",
+        "Profiles:work:AdditionalAuthorizationParameters must be a map of names to values.")]
+    [InlineData("Profiles:0:ClientId", "secret", "Profiles must be a map of names to values.")]
+    [InlineData("Profiles:0:Name", "secret", "Profiles must be a map of names to values.")]
+    [InlineData("Profiles:work:CallbackPort", "", "Profiles:work:CallbackPort has a value of the wrong type.")]
+    [InlineData("Profiles:work:CallbackPort", "  ", "Profiles:work:CallbackPort has a value of the wrong type.")]
+    [InlineData("Profiles:work:AllowLoopbackHttp", "", "Profiles:work:AllowLoopbackHttp has a value of the wrong type.")]
+    [InlineData("Profiles:work:AllowLoopbackHttp", "  ", "Profiles:work:AllowLoopbackHttp has a value of the wrong type.")]
+    [InlineData("Profiles:work:ExpiryMarginSeconds", "", "Profiles:work:ExpiryMarginSeconds has a value of the wrong type.")]
+    [InlineData("Profiles:work:ExpiryMarginSeconds", "  ", "Profiles:work:ExpiryMarginSeconds has a value of the wrong type.")]
+    [InlineData("Profiles:work:RefreshAheadSeconds", "", "Profiles:work:RefreshAheadSeconds has a value of the wrong type.")]
+    [InlineData("Profiles:work:RefreshAheadSeconds", "  ", "Profiles:work:RefreshAheadSeconds has a value of the wrong type.")]
+    [InlineData("Profiles:work:MaxAgeSeconds", "", "Profiles:work:MaxAgeSeconds has a value of the wrong type.")]
+    [InlineData("Profiles:work:maxageseconds", "  ", "Profiles:work:maxageseconds has a value of the wrong type.")]
     public void ConfigurationMistakeNamesTheOptionWithoutEcho(string key, string? value, string message)
     {
         var ex = Fails(Valid(key, value));
 
         Assert.Equal(message, ex.Message);
         Assert.Equal(message[..message.IndexOf(' ', StringComparison.Ordinal)], ex.ConfigurationPath);
-        AssertNoEcho(ex, value);
+        // A blank value is part of every message.
+        AssertNoEcho(ex, string.IsNullOrWhiteSpace(value) ? null : value);
     }
 
     // Known options and sections without a value are unset, not mistakes.
@@ -355,12 +467,24 @@ public sealed class AddCliAuthTests
         Assert.Equal("The token store does not provide the required persistence.", ex.Message);
     }
 
-    [Fact]
-    public void SessionLeaseTimeoutIsForwarded()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(2147483648)]
+    public void SessionLeaseTimeoutIsForwarded(long milliseconds)
     {
-        var ex = Resolve(b => Memory(b).AddSettings(Settings()).UseSessionLeaseTimeout(TimeSpan.Zero));
+        var ex = Resolve(b => Memory(b).AddSettings(Settings())
+            .UseSessionLeaseTimeout(TimeSpan.FromMilliseconds(milliseconds)));
 
+        AssertSentence(ex, "The session lease timeout is out of range.");
+    }
+
+    private static void AssertSentence(CliAuthException ex, string message)
+    {
+        Assert.Equal(message, ex.Message);
         Assert.Equal(AuthErrorCode.InvalidConfiguration, ex.ErrorCode);
+        Assert.Null(ex.ConfigurationPath);
+        Assert.Null(ex.InnerException);
     }
 
     private sealed class FakeAuthenticator : ICliAuthenticator

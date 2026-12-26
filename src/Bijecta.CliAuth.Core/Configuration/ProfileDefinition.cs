@@ -75,7 +75,8 @@ internal static class ProfileDefinition
             () => ContractValidation.CallbackPort(options.CallbackPort ?? 0));
         var callbackPath = Option($"{path}:CallbackPath", ConfigurationProblem.CallbackPath,
             () => ContractValidation.CallbackPath(options.CallbackPath ?? "/callback/"));
-        var origins = Option($"{path}:AllowedEndpointOrigins", ConfigurationProblem.Origins,
+        var origins = Option($"{path}:AllowedEndpointOrigins",
+            loopback ? ConfigurationProblem.OriginsOrLoopback : ConfigurationProblem.Origins,
             () => Origins(options.AllowedEndpointOrigins, loopback));
         var margin = Option($"{path}:ExpiryMarginSeconds", ConfigurationProblem.ExpiryMargin,
             () => ContractValidation.ExpiryMargin(Seconds(options.ExpiryMarginSeconds)));

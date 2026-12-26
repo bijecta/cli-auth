@@ -156,9 +156,13 @@ public sealed class SettingsParityTests
     }
 
     [Fact]
-    public void ListAndMapOptionsAreTheOnesTheBinderChecks()
+    public void ListMapNumberAndBooleanOptionsAreTheOnesTheBinderChecks()
     {
         var properties = typeof(CliAuthProfileSettings).GetProperties();
+
+        Assert.Equal(
+            properties.Where(p => p.PropertyType.IsValueType).Select(p => p.Name).Order(StringComparer.Ordinal),
+            SettingsBinder.NumberAndBooleanOptions.Order(StringComparer.Ordinal));
 
         Assert.Equal(
             properties.Where(p => p.PropertyType.IsArray).Select(p => p.Name).Order(StringComparer.Ordinal),

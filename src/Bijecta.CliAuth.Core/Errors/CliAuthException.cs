@@ -34,6 +34,15 @@ public sealed class CliAuthException : Exception
     internal static CliAuthException PersistenceNotProvided() =>
         new("The token store does not provide the required persistence.", AuthErrorCode.InvalidConfiguration);
 
+    internal static CliAuthException NoTokenStore() =>
+        new("No token store is configured.", AuthErrorCode.InvalidConfiguration);
+
+    internal static CliAuthException LeaseTimeoutOutOfRange() =>
+        new("The session lease timeout is out of range.", AuthErrorCode.InvalidConfiguration);
+
+    internal static CliAuthException SectionNotAMap() =>
+        new("The settings section must be a map of names to values.", AuthErrorCode.InvalidConfiguration);
+
     // The path is built from option names and safe segments; the problem is a fixed text. Neither holds a configured value.
     internal static CliAuthException InvalidOption(string path, string problem) =>
         new($"{path} {problem}", AuthErrorCode.InvalidConfiguration, path);
@@ -48,6 +57,7 @@ public sealed class CliAuthException : Exception
     public string? ProviderErrorCode { get; }
 
     /// <summary>The path of the invalid configuration option, never its value; null for every other error.</summary>
+    /// <remarks>The path keeps the spelling of the settings' source, so compare it ignoring case.</remarks>
     public string? ConfigurationPath { get; }
 
     /// <summary>Safe guidance; the library never starts an automatic retry from this value.</summary>

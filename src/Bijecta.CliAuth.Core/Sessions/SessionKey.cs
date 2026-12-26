@@ -4,7 +4,7 @@ using System.Text;
 
 namespace Bijecta.CliAuth.Core;
 
-/// <summary>A non-secret SHA-256 identifier isolating an application profile and security policy.</summary>
+/// <summary>A non-secret SHA-256 identifier isolating a Profile and its security policy.</summary>
 public sealed record SessionKey
 {
     /// <summary>Reconstructs a key from its hexadecimal representation for storage extensions.</summary>

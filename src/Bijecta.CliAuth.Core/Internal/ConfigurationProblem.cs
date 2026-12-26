@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 
 namespace Bijecta.CliAuth.Core;
 
@@ -10,6 +11,8 @@ internal static class ConfigurationProblem
     internal const string Issuer = "must be an absolute HTTPS URL.";
     internal const string IssuerOrLoopback = "must be an absolute HTTPS URL, or an HTTP URL with a literal loopback address.";
     internal const string Origins = "must contain only absolute HTTPS origins, without a path.";
+    internal const string OriginsOrLoopback =
+        "must contain only absolute HTTPS origins, or HTTP origins with a literal loopback address, without a path.";
     internal const string Scopes = "must contain only scope names without spaces, quotes or backslashes.";
     internal const string CallbackPort = "must be between 0 and 65535.";
     internal const string CallbackPath = "must be a plain path that starts and ends with '/'.";
@@ -39,7 +42,11 @@ internal static class ConfigurationProblem
         {
             try
             {
-                return ContractValidation.Identifier(name);
+                var safe = ContractValidation.Identifier(name);
+                if (!safe.EnumerateRunes().Any(ChangesLayout))
+                {
+                    return safe;
+                }
             }
             catch (CliAuthException)
             {
@@ -49,4 +56,8 @@ internal static class ConfigurationProblem
 
         return string.Create(CultureInfo.InvariantCulture, $"#{position}");
     }
+
+    // Invisible characters and line breaks that are not control characters can disguise a logged message.
+    private static bool ChangesLayout(Rune rune) => Rune.GetUnicodeCategory(rune) is
+        UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;
 }

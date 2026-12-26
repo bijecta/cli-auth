@@ -31,7 +31,12 @@ public sealed class ConfigurationPathTests
     public void UnsafeNamesAreReplacedByTheirPosition()
     {
         // Built here, not in attributes: a lone surrogate does not survive attribute metadata.
-        string[] unsafeNames = ["a\nb", " ", "\ud800", new string('x', 65)];
+        string[] unsafeNames =
+        [
+            "a\nb", " ", "\ud800", new string('x', 65),
+            // Format (also outside the BMP), line separator and paragraph separator.
+            "a\u202eb", "a\u200bb", "a\U000E0001b", "a\u2028b", "a\u2029b"
+        ];
 
         foreach (var name in unsafeNames)
         {

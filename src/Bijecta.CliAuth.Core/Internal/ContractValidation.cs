@@ -33,7 +33,7 @@ internal static class ContractValidation
     // A host-chosen variable name; null disables the override. '=' and control characters are never part of a name.
     internal static string? EnvironmentVariableName(string? name)
     {
-        if (name is not null && (name.Length == 0 || name.Contains('=') || name.Any(char.IsControl)))
+        if (name is not null && (string.IsNullOrWhiteSpace(name) || name.Contains('=') || name.Any(char.IsControl)))
         {
             throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
         }
@@ -111,8 +111,18 @@ internal static class ContractValidation
         return path;
     }
 
-    internal static bool IsLiteralLoopback(Uri uri) =>
-        IPAddress.TryParse(uri.IdnHost.Trim('[', ']'), out var address) && IPAddress.IsLoopback(address);
+    internal static bool IsLiteralLoopback(Uri uri)
+    {
+        try
+        {
+            return IPAddress.TryParse(uri.IdnHost.Trim('[', ']'), out var address) && IPAddress.IsLoopback(address);
+        }
+        catch (UriFormatException)
+        {
+            // Uri accepts some invalid international names and throws only here.
+            return false;
+        }
+    }
 
     internal static IReadOnlyList<string> Scopes(IEnumerable<string>? scopes, bool includeOpenId,
         AuthErrorCode code = AuthErrorCode.InvalidConfiguration)
@@ -137,7 +147,7 @@ internal static class ContractValidation
     }
 
     // Parameter names Core owns on the authorization, device, and token requests (milestone 5 design).
-    private static readonly HashSet<string> ReservedAuthorizationParameters = new(StringComparer.Ordinal)
+    private static readonly HashSet<string> ReservedAuthorizationParameters = new(StringComparer.OrdinalIgnoreCase)
     {
         "client_id", "redirect_uri", "response_type", "scope", "state", "nonce", "code_challenge",
         "code_challenge_method", "prompt", "login_hint", "acr_values", "max_age", "claims", "grant_type", "code",

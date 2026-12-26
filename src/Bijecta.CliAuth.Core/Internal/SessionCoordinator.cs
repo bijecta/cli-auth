@@ -63,7 +63,7 @@ internal sealed class SessionCoordinator
         _lockTimeout = sessionLeaseTimeout ?? TimeSpan.FromSeconds(30);
         if (_lockTimeout <= TimeSpan.Zero || _lockTimeout.TotalMilliseconds > int.MaxValue)
         {
-            throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
+            throw CliAuthException.LeaseTimeoutOutOfRange();
         }
         _profiles = registrations.ToFrozenDictionary(StringComparer.Ordinal);
         _profileOrder = [.. registrations.Values.OrderBy(entry => entry.Profile.CanonicalName, StringComparer.Ordinal)];

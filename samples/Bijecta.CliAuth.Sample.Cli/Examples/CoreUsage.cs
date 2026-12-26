@@ -3,7 +3,7 @@ using Bijecta.CliAuth.Storage.File;
 
 namespace Bijecta.CliAuth.Sample.Cli.Examples;
 
-// Compiled consumer examples. Browser and device login are implemented; refresh is deferred.
+// Compiled consumer examples. Browser login, device login, and silent refresh are implemented.
 internal static class CoreUsage
 {
     internal static CliAuthSettings CreateSettings() => new()

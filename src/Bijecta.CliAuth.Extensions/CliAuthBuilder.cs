@@ -5,7 +5,7 @@ namespace Bijecta.CliAuth.Extensions;
 
 /// <summary>Collects the settings and host-chosen pieces that <c>AddCliAuth</c> composes into an <see cref="ICliAuthenticator"/>.</summary>
 /// <remarks>
-/// Nothing is validated until the authenticator is first resolved; a missing store or invalid settings then fail as
+/// Nothing is validated until the authenticator is first resolved; invalid settings or a missing store then fail as
 /// <see cref="AuthErrorCode.InvalidConfiguration"/>. For an invalid option,
 /// <see cref="CliAuthException.ConfigurationPath"/> names it; the value is never repeated. Storage is always chosen
 /// explicitly: there is no default store.
@@ -117,12 +117,14 @@ public sealed class CliAuthBuilder
 
     internal ICliAuthenticator Build(IServiceProvider services)
     {
+        var settings = Merge();
+        // Checked before any factory runs, so that a factory's failure cannot hide an invalid option.
+        ProfileDefinition.Validate(settings, _requiredPersistence);
         if (_tokenStore is null)
         {
-            throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
+            throw CliAuthException.NoTokenStore();
         }
 
-        var settings = Merge();
         return new CliAuthenticator(settings, _tokenStore(services), _requiredPersistence,
             _sessionLocks?.Invoke(services), _browser,
             _timeProvider ?? (services.GetService(typeof(TimeProvider)) as TimeProvider), _sessionLeaseTimeout,
