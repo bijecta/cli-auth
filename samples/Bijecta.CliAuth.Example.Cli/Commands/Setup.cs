@@ -37,7 +37,7 @@ internal static class Setup
             .RequirePersistence(PersistenceMode.Protected)
             .UseTokenStore(ProtectedStore(storageDirectory)));
         services.AddHttpClient(ApiClient, client => client.BaseAddress = api)
-            .AddCliAuthHandler(ProfileName, api);
+            .AddCliAuthHandler(api);
         return services.BuildServiceProvider();
     }
 

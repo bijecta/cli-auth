@@ -41,7 +41,11 @@ HTTP and DI layer, then the first preview.
   Verified on macOS with `net11.0`: the full solution's tests pass, the build has no
   warnings, and AOT analysis is clean. CI covers `net10.0`, the other operating systems,
   and Keycloak.
-- **Next action:** an optional Profile name: a Host with one Profile can leave it out.
+- Done (milestone 6): the Profile name is optional. A Host with one Profile can leave it out
+  of authenticator calls and the HTTP handler
+  ([ADR 0004](decisions/0004-authenticator-storage-and-profile-scope.md)). Verified on macOS
+  with `net11.0`: the unit, Extensions and example tests pass, and the build has no warnings.
+- **Next action:** Key protector rules (milestone 6).
 
 ## Rules for every milestone
 
@@ -411,7 +415,7 @@ Packaging on its own branch, after milestones 3–5. In this order:
 
 - Profile definition. Done: Profile names ignore case, tuning a Profile keeps its
   Session, one settings type serves code and configuration, `HostId` names the Host,
-  and errors name the option. Next: an optional Profile name.
+  errors name the option, and a Host with one Profile can leave out its name.
 - Key protector rules: write the deadlines, buffer copies, and zeroing of late keys
   once, behind the key protector interface, instead of in each platform store.
 - A protected selection package, `Bijecta.CliAuth.Storage.Protected` (decided

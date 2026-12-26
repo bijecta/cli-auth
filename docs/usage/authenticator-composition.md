@@ -106,14 +106,25 @@ await auth.LoginAsync("admin", new LoginOptions(), ct);
 var work = await auth.GetStatusAsync("work", ct);
 ```
 
-The library has no default profile and no `switch`. Keep the default in your own
+With several profiles the library has no default profile and no `switch`. Keep the default in your own
 settings, for example in your config file, and pass that name to every call. You can
 build the settings from the same file at startup. Subscriptions or tenants inside
 one account are your own logic.
 
+With exactly one profile, the calls can leave the name out:
+
+```csharp
+await auth.LoginAsync(new LoginOptions(), ct);
+var token = await auth.GetAccessTokenAsync(ct);
+```
+
+Adding a second profile makes every call without a name fail with `InvalidRequest`, so name the profile in
+every call first. Profiles from all sources count together
+([leaving out the Profile name](http-and-di.md#leaving-out-the-profile-name)).
+
 ## Local operations
 
-Every operation resolves its named profile and acquires the matching per-session
+Every operation resolves its profile, by name or as the only one, and acquires the matching per-session
 lease before accessing state. Reads are reloaded, not cached in the authenticator.
 This lets separate instances observe committed changes in the same backend.
 

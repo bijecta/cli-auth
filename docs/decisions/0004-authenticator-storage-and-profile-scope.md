@@ -76,8 +76,8 @@ another user replaces that profile's session.
 `SessionKey` already includes `ProfileName`. Profiles `work` and `admin` that share
 an issuer and client id therefore hold separate sessions in one store, and each has its
 own status, token acquisition, and logout. A host that wants several accounts defines
-several profiles. It may read the list from its own configuration at startup, and it
-chooses a default profile itself.
+several profiles. It may read the list from its own configuration at startup, and with
+several profiles it chooses a default profile itself (see "Leaving out the Profile name").
 
 Rejected for now: several accounts per profile with an active pointer and a `switch`
 operation (as in `gh auth switch`). It would add the subject to the session key, so
@@ -148,6 +148,21 @@ form of a Profile is internal. A configuration error names the option in
 ID that some providers call an application ID. This did not change the Session key:
 the Host ID takes the place the application ID had, and the persistence policy is
 still part of the key.
+
+## Leaving out the Profile name (2026-12-26)
+
+With exactly one Profile, login, get token, renew, status, logout and the HTTP handler
+can be called without a name. A null name means the only Profile.
+`StepUpRequiredException.Profile` is null when the handler was given no name, so the
+Host can pass it straight back to a login call.
+
+With several Profiles, leaving the name out is `InvalidRequest`. The library never
+chooses one. "Only one" counts the Profiles of all sources together. A blank or unknown
+name stays an error.
+
+Accepted consequence: when a Host adds a second Profile, in code or configuration, its
+calls without a name start to fail. The handler reports this at its first request, not
+at registration.
 
 ## Related subsequent decision
 

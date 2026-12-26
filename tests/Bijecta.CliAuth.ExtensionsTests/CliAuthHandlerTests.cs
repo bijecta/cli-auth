@@ -1,9 +1,14 @@
+using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Bijecta.CliAuth.Core;
 using Bijecta.CliAuth.Extensions;
+using Microsoft.IdentityModel.Tokens;
 
 namespace Bijecta.CliAuth.ExtensionsTests;
 
@@ -21,14 +26,15 @@ public sealed class CliAuthHandlerTests
 
     private sealed class FakeAuthenticator(Func<AccessToken>? first = null) : ICliAuthenticator
     {
-        public int GetCalls { get; private set; }
+        public int GetCalls => Gets.Count;
+        public List<string?> Gets { get; } = [];
         public List<(string? Profile, AccessToken Rejected)> Renewals { get; } = [];
         public Exception? GetFailure { get; init; }
         public Exception? RenewFailure { get; init; }
 
         public Task<AccessToken> GetAccessTokenAsync(string? profile, CancellationToken cancellationToken = default)
         {
-            GetCalls++;
+            Gets.Add(profile);
             return GetFailure is null ? Task.FromResult((first ?? (() => Token("token-a")))()) : Task.FromException<AccessToken>(GetFailure);
         }
 
@@ -172,6 +178,66 @@ public sealed class CliAuthHandlerTests
         Assert.Equal(["urn:mfa"], error.Challenge.AcrValues);
         Assert.True(inner.Responses[0].Disposed);
         Assert.Empty(auth.Renewals);
+    }
+
+    [Fact]
+    public async Task WithoutAProfileNameTheHandlerPassesNullAndRenewsOnce()
+    {
+        var auth = new FakeAuthenticator();
+        var inner = new ScriptedHandler(
+            Respond(HttpStatusCode.Unauthorized, "Bearer error=\"invalid_token\""),
+            Respond(HttpStatusCode.OK));
+        using var client = new HttpClient(new CliAuthHandler(auth, [Origin]) { InnerHandler = inner });
+
+        using var response = await client.GetAsync("https://api.example.test/", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(["Bearer token-a", "Bearer token-b"], inner.SeenAuthorization);
+        Assert.Equal([null], auth.Gets);
+        Assert.Null(Assert.Single(auth.Renewals).Profile);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    public async Task ABlankProfileNameIsPassedOnAsGiven(string name)
+    {
+        var auth = new FakeAuthenticator();
+        var inner = new ScriptedHandler(Respond(HttpStatusCode.OK));
+        using var client = new HttpClient(new CliAuthHandler(auth, name, [Origin]) { InnerHandler = inner });
+
+        using var response = await client.GetAsync("https://api.example.test/", TestContext.Current.CancellationToken);
+
+        Assert.Equal([name], auth.Gets);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task StepUpWithoutAProfileNameLogsInToTheOnlyProfile()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new FakeProvider();
+        var store = new MemoryTokenStore();
+        var auth = new CliAuthenticator(
+            new CliAuthSettings
+            {
+                HostId = "example.app",
+                Profiles = { ["work"] = new() { Issuer = FakeProvider.Issuer, ClientId = FakeProvider.ClientId } }
+            },
+            store, PersistenceMode.MemoryOnly, sessionLocks: store, httpMessageHandler: provider);
+        static Task Present(DeviceAuthorizationPrompt prompt, CancellationToken token) => Task.CompletedTask;
+        await auth.LoginAsync(new LoginOptions(LoginFlow.Device, Present), ct);
+        var inner = new ScriptedHandler(
+            Respond(HttpStatusCode.Unauthorized, "Bearer error=\"insufficient_user_authentication\", acr_values=\"urn:mfa\""),
+            Respond(HttpStatusCode.OK));
+        using var client = new HttpClient(new CliAuthHandler(auth, [Origin]) { InnerHandler = inner });
+
+        var stepUp = await Assert.ThrowsAsync<StepUpRequiredException>(() => client.GetAsync("https://api.example.test/", ct));
+
+        Assert.Null(stepUp.Profile);
+        await auth.LoginAsync(stepUp.Profile, stepUp.Challenge.ToLoginOptions(LoginFlow.Device, Present), ct);
+        using var response = await client.GetAsync("https://api.example.test/", ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(["Bearer access-1", "Bearer access-2"], inner.SeenAuthorization);
     }
 
     [Fact]
@@ -428,6 +494,87 @@ public sealed class CliAuthHandlerTests
         {
             InnerHandler = new SocketsHttpHandler { AllowAutoRedirect = true },
         });
+
+    // A device-flow provider, reached through the authenticator's transport. Each login issues the next access token.
+    private sealed class FakeProvider : HttpMessageHandler
+    {
+        public const string Issuer = "https://id.example.test";
+        public const string ClientId = "client";
+        private readonly RSA _rsa = RSA.Create(2048);
+        private int _logins;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            object body = request.RequestUri!.AbsolutePath switch
+            {
+                "/.well-known/openid-configuration" => new Dictionary<string, object>
+                {
+                    ["issuer"] = Issuer,
+                    ["authorization_endpoint"] = Issuer + "/authorize",
+                    ["token_endpoint"] = Issuer + "/token",
+                    ["device_authorization_endpoint"] = Issuer + "/device",
+                    ["jwks_uri"] = Issuer + "/keys",
+                    ["response_types_supported"] = new[] { "code" },
+                    ["grant_types_supported"] = new[] { "authorization_code", "urn:ietf:params:oauth:grant-type:device_code" },
+                    ["code_challenge_methods_supported"] = new[] { "S256" }
+                },
+                "/device" => new Dictionary<string, object>
+                {
+                    ["device_code"] = "device-code",
+                    ["user_code"] = "USER-CODE",
+                    ["verification_uri"] = Issuer + "/verify",
+                    ["expires_in"] = 600,
+                    ["interval"] = 1
+                },
+                "/token" => new Dictionary<string, object>
+                {
+                    ["access_token"] = $"access-{++_logins}",
+                    ["token_type"] = "Bearer",
+                    ["expires_in"] = 3600,
+                    ["id_token"] = IdToken()
+                },
+                "/keys" => new { keys = new[] { Key() } },
+                var path => throw new InvalidOperationException(path)
+            };
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json")
+            });
+        }
+
+        private object Key()
+        {
+            var parameters = _rsa.ExportParameters(false);
+            return new
+            {
+                kty = "RSA",
+                kid = "key",
+                use = "sig",
+                alg = "RS256",
+                n = Base64UrlEncoder.Encode(parameters.Modulus!),
+                e = Base64UrlEncoder.Encode(parameters.Exponent!)
+            };
+        }
+
+        private string IdToken() => new JwtSecurityTokenHandler().CreateEncodedJwt(new SecurityTokenDescriptor
+        {
+            Issuer = Issuer,
+            Audience = ClientId,
+            Subject = new ClaimsIdentity([new Claim("sub", "subject"), new Claim("acr", "urn:mfa")]),
+            Expires = DateTime.UtcNow.AddMinutes(20),
+            SigningCredentials = new SigningCredentials(new RsaSecurityKey(_rsa) { KeyId = "key" }, SecurityAlgorithms.RsaSha256)
+        });
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _rsa.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+    }
 
     // A minimal loopback HTTP/1.1 responder that works without elevation on every OS.
     private sealed class TinyServer : IDisposable
