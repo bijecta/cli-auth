@@ -50,6 +50,9 @@ GetStatusAsync, or the AuthErrorCode (for example StorageCorrupt or SessionBusy)
 prevented reading that profile. One profile's failure does not fail the list. It
 performs no network I/O and propagates cancellation.
 
+With exactly one profile, a call can leave its name out; with several it then fails with `InvalidRequest`
+([leaving out the Profile name](http-and-di.md#leaving-out-the-profile-name)).
+
 The agreed composition model supports multiple named profiles with one shared
 storage/locking setup per authenticator. The store must match the required
 persistence; duplicate names are rejected. Per-profile backend selection is deferred.

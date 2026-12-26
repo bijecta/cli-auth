@@ -117,10 +117,12 @@ services.AddCliAuth(auth => auth
 await using var provider = services.BuildServiceProvider();
 var authenticator = provider.GetRequiredService<ICliAuthenticator>();
 
-await authenticator.LoginAsync("work", new LoginOptions());   // opens the system browser
-var token = await authenticator.GetAccessTokenAsync("work");
+await authenticator.LoginAsync(new LoginOptions());   // opens the system browser
+var token = await authenticator.GetAccessTokenAsync();
 // Send token.Value to your API. Never print or log it.
 ```
+
+These calls name no Profile, which works only with [one Profile](#leaving-out-the-profile-name).
 
 This start writes Sessions unencrypted. To encrypt them, use [protected storage](protected-storage.md).
 
@@ -268,7 +270,7 @@ are one source.)
 
 Profile names ignore case, so `work` in code and `Work` in configuration are a duplicate. Compare reported
 names ignoring case: session listing reports the configured spelling, and `StepUpRequiredException.Profile`
-reports the one given to the handler.
+reports the one given to the handler, or `null` when it was given none.
 
 ### Several configuration providers
 
@@ -281,12 +283,35 @@ Within one `IConfiguration`, a later provider overrides an earlier one key by ke
   `__AUDIENCE` sends `AUDIENCE`, and your identity provider can treat the name as case-sensitive. Write it as the
   provider expects. Profile names ignore case.
 
+## Leaving out the Profile name
+
+With exactly one Profile, you can leave its name out of login, get token, renew, status and logout, and out of
+`AddCliAuthHandler` and `CliAuthHandler`:
+
+```csharp
+using Bijecta.CliAuth.Core;   // the calls without a name are extension methods
+
+await auth.LoginAsync(new LoginOptions(), ct);
+var token = await auth.GetAccessTokenAsync(ct);
+```
+
+> **Warning:** adding a second Profile makes every call without a name fail with `InvalidRequest`. Name the
+> Profile in every call before you add one. The library never chooses a Profile for you.
+
+"Only one" counts the Profiles of all sources together, so a Profile added in configuration also makes the
+calls without a name fail. For the HTTP handler this shows at the first request, not at registration.
+
+A blank name is not "left out": like an unknown name, it is `InvalidConfiguration`.
+
 ## An HttpClient that attaches the token
 
 ```csharp
 services.AddHttpClient("api", client => client.BaseAddress = new Uri("https://api.example.test"))
     .AddCliAuthHandler("work", new Uri("https://api.example.test"));
 ```
+
+With one Profile, you can write `.AddCliAuthHandler(new Uri("https://api.example.test"))`
+([leaving out the Profile name](#leaving-out-the-profile-name)).
 
 `CliAuthHandler` takes the `ICliAuthenticator` from the container and, for each request:
 
@@ -316,7 +341,7 @@ on the resend after a renewal. It carries the requirements as `Challenge`, which
 valid `claims` value is an ordinary 401); the library never opens a browser by itself. Your code decides, logs in with them, and retries:
 
 ```csharp
-async Task<HttpResponseMessage> GetAsync(HttpClient http, ICliAuthenticator auth, string profile, Uri url, CancellationToken ct)
+async Task<HttpResponseMessage> GetAsync(HttpClient http, ICliAuthenticator auth, Uri url, CancellationToken ct)
 {
     try
     {
@@ -324,11 +349,14 @@ async Task<HttpResponseMessage> GetAsync(HttpClient http, ICliAuthenticator auth
     }
     catch (StepUpRequiredException challenge)
     {
-        await auth.LoginAsync(profile, challenge.Challenge.ToLoginOptions(), ct);
+        await auth.LoginAsync(challenge.Profile, challenge.Challenge.ToLoginOptions(), ct);
         return await http.GetAsync(url, ct);   // build a fresh request if you sent a body
     }
 }
 ```
+
+`Profile` is the name the handler was given. It is `null` when the handler was given none, and a login call
+accepts that as the only Profile.
 
 `ToLoginOptions()` carries the requested `acr_values`, `max_age`, and `claims`; for the browser flow it also
 forces reauthentication. Pass `LoginFlow.Device` and a handler for the device flow. A login that completes but

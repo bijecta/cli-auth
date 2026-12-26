@@ -489,14 +489,19 @@ public sealed class AddCliAuthTests
 
     private sealed class FakeAuthenticator : ICliAuthenticator
     {
-        public Task<AccessToken> GetAccessTokenAsync(string profile, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new AccessToken("fake-token", DateTimeOffset.UtcNow.AddHours(1)));
+        public List<string?> Gets { get; } = [];
 
-        public Task<AccessToken> RenewAccessTokenAsync(string profile, AccessToken rejected, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<LoginResult> LoginAsync(string profile, LoginOptions options, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<SessionStatus> GetStatusAsync(string profile, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<AccessToken> GetAccessTokenAsync(string? profile, CancellationToken cancellationToken = default)
+        {
+            Gets.Add(profile);
+            return Task.FromResult(new AccessToken("fake-token", DateTimeOffset.UtcNow.AddHours(1)));
+        }
+
+        public Task<AccessToken> RenewAccessTokenAsync(string? profile, AccessToken rejected, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<LoginResult> LoginAsync(string? profile, LoginOptions options, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<SessionStatus> GetStatusAsync(string? profile, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<ProfileSessionStatus>> ListSessionsAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<LogoutResult> LogoutAsync(string profile, LogoutOptions options, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<LogoutResult> LogoutAsync(string? profile, LogoutOptions options, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class CapturingHandler : HttpMessageHandler
@@ -528,5 +533,46 @@ public sealed class AddCliAuthTests
         var other = await Assert.ThrowsAsync<CliAuthException>(() =>
             client.GetAsync(new Uri("https://other.example.test/"), TestContext.Current.CancellationToken));
         Assert.Equal(AuthErrorCode.DestinationNotAllowed, other.ErrorCode);
+    }
+
+    [Fact]
+    public async Task AddCliAuthHandlerWithoutAProfileNamePassesNull()
+    {
+        var auth = new FakeAuthenticator();
+        var inner = new CapturingHandler();
+        var services = new ServiceCollection();
+        services.AddSingleton<ICliAuthenticator>(auth);
+        services.AddHttpClient("api").AddCliAuthHandler(new Uri("https://api.example.test"))
+            .ConfigurePrimaryHttpMessageHandler(() => inner);
+        await using var provider = services.BuildServiceProvider();
+
+        using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient("api");
+        using var response = await client.GetAsync(new Uri("https://api.example.test/items"), TestContext.Current.CancellationToken);
+
+        Assert.Equal("Bearer fake-token", inner.Authorization);
+        Assert.Equal([null], auth.Gets);
+    }
+
+    // Profiles of all sources are counted, and the handler learns this only when it asks for a token.
+    [Fact]
+    public async Task WithSeveralProfilesANamelessHandlerFailsAtTheFirstRequest()
+    {
+        var services = new ServiceCollection();
+        services.AddCliAuth(b => Memory(b)
+            .AddSettings(Settings())
+            .AddSettings(Section(new()
+            {
+                ["Profiles:admin:Issuer"] = "https://id.example.test",
+                ["Profiles:admin:ClientId"] = "client"
+            })));
+        services.AddHttpClient("api").AddCliAuthHandler(new Uri("https://api.example.test"))
+            .ConfigurePrimaryHttpMessageHandler(() => new CapturingHandler());
+        await using var provider = services.BuildServiceProvider();
+        using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient("api");
+
+        var error = await Assert.ThrowsAsync<CliAuthException>(() =>
+            client.GetAsync(new Uri("https://api.example.test/items"), TestContext.Current.CancellationToken));
+
+        Assert.Equal(AuthErrorCode.InvalidRequest, error.ErrorCode);
     }
 }

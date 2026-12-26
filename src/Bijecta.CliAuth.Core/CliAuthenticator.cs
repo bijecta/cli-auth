@@ -43,19 +43,19 @@ public sealed class CliAuthenticator : ICliAuthenticator
     }
 
     /// <inheritdoc />
-    public Task<LoginResult> LoginAsync(string profile, LoginOptions options, CancellationToken cancellationToken = default) =>
+    public Task<LoginResult> LoginAsync(string? profile, LoginOptions options, CancellationToken cancellationToken = default) =>
         _coordinator.LoginAsync(profile, options, cancellationToken);
 
     /// <inheritdoc />
-    public Task<AccessToken> GetAccessTokenAsync(string profile, CancellationToken cancellationToken = default) =>
+    public Task<AccessToken> GetAccessTokenAsync(string? profile, CancellationToken cancellationToken = default) =>
         _coordinator.GetAccessTokenAsync(profile, cancellationToken);
 
     /// <inheritdoc />
-    public Task<AccessToken> RenewAccessTokenAsync(string profile, AccessToken rejected, CancellationToken cancellationToken = default) =>
+    public Task<AccessToken> RenewAccessTokenAsync(string? profile, AccessToken rejected, CancellationToken cancellationToken = default) =>
         _coordinator.RenewAccessTokenAsync(profile, rejected, cancellationToken);
 
     /// <inheritdoc />
-    public Task<SessionStatus> GetStatusAsync(string profile, CancellationToken cancellationToken = default) =>
+    public Task<SessionStatus> GetStatusAsync(string? profile, CancellationToken cancellationToken = default) =>
         _coordinator.GetStatusAsync(profile, cancellationToken);
 
     /// <inheritdoc />
@@ -63,6 +63,6 @@ public sealed class CliAuthenticator : ICliAuthenticator
         _coordinator.ListSessionsAsync(cancellationToken);
 
     /// <inheritdoc />
-    public Task<LogoutResult> LogoutAsync(string profile, LogoutOptions options, CancellationToken cancellationToken = default) =>
+    public Task<LogoutResult> LogoutAsync(string? profile, LogoutOptions options, CancellationToken cancellationToken = default) =>
         _coordinator.LogoutAsync(profile, options, cancellationToken);
 }

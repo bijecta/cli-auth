@@ -6,6 +6,8 @@ namespace Bijecta.CliAuth.Extensions;
 
 /// <summary>Attaches a profile's access token to requests for allowed API origins, renews it once after a plain 401, and reports step-up challenges.</summary>
 /// <remarks>
+/// Without a profile name the handler uses the only configured Profile. With several Profiles the first request fails with
+/// <see cref="AuthErrorCode.InvalidRequest"/>; creating the handler does not.
 /// Requests to other origins, and requests that already carry an <c>Authorization</c> header, fail before the token is read.
 /// Responses are acted on only when they come from an allowed origin. A request is resent only when it has no body. An environment-supplied token is never renewed.
 /// When the inner handler follows redirects, <see cref="SocketsHttpHandler"/> drops the <c>Authorization</c> header on every redirect, so a redirected request reaches its target without a token.
@@ -14,18 +16,26 @@ namespace Bijecta.CliAuth.Extensions;
 public sealed class CliAuthHandler : DelegatingHandler
 {
     private readonly ICliAuthenticator _authenticator;
-    private readonly string _profile;
+    private readonly string? _profile;
     private readonly (string Scheme, string Host, int Port)[] _origins;
+
+    /// <summary>Creates the handler for the only Profile and the API origins it may authenticate.</summary>
+    /// <param name="authenticator">The authenticator that supplies and renews tokens.</param>
+    /// <param name="apiOrigins">At least one origin (scheme, host, port; path <c>/</c> only). <c>http</c> is accepted only for loopback hosts.</param>
+    /// <exception cref="CliAuthException"><see cref="AuthErrorCode.InvalidConfiguration"/> when an origin is unusable or none is given.</exception>
+    public CliAuthHandler(ICliAuthenticator authenticator, IEnumerable<Uri> apiOrigins)
+        : this(authenticator, null, apiOrigins)
+    {
+    }
 
     /// <summary>Creates the handler for one profile and the API origins it may authenticate.</summary>
     /// <param name="authenticator">The authenticator that supplies and renews tokens.</param>
-    /// <param name="profile">The profile whose token is attached.</param>
+    /// <param name="profile">The profile whose token is attached; <see langword="null"/> means the only configured Profile.</param>
     /// <param name="apiOrigins">At least one origin (scheme, host, port; path <c>/</c> only). <c>http</c> is accepted only for loopback hosts.</param>
     /// <exception cref="CliAuthException"><see cref="AuthErrorCode.InvalidConfiguration"/> when an origin is unusable or none is given.</exception>
-    public CliAuthHandler(ICliAuthenticator authenticator, string profile, IEnumerable<Uri> apiOrigins)
+    public CliAuthHandler(ICliAuthenticator authenticator, string? profile, IEnumerable<Uri> apiOrigins)
     {
         ArgumentNullException.ThrowIfNull(authenticator);
-        ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(apiOrigins);
         var origins = new List<(string, string, int)>();
         foreach (var origin in apiOrigins)
