@@ -58,7 +58,7 @@ login.SetAction((parse, ct) => Run.Execute(async () =>
     }, acrValues: requested.Length == 0 ? null : requested,
         maxAge: parse.GetValue(maxAge) is { } seconds ? TimeSpan.FromSeconds(seconds) : null,
         claimsRequest: parse.GetValue(claims));
-    var result = await Auth(services).LoginAsync(Setup.ProfileName, options, ct);
+    var result = await Auth(services).LoginAsync(options, ct);
     ExampleOutput.Print(new(Action: "login", Profile: Setup.ProfileName, Subject: result.Subject,
         ExpiresAtUtc: result.ExpiresAtUtc, GrantedScopes: result.GrantedScopes));
     return 0;
@@ -68,7 +68,7 @@ var logout = Add("logout", "Remove the stored session.");
 logout.SetAction((parse, ct) => Run.Execute(async () =>
 {
     using var services = Services(parse);
-    var result = await Auth(services).LogoutAsync(Setup.ProfileName, new LogoutOptions(), ct);
+    var result = await Auth(services).LogoutAsync(new LogoutOptions(), ct);
     ExampleOutput.Print(new(Action: "logout", Profile: Setup.ProfileName, LocalSessionRemoved: result.LocalSessionRemoved,
         RevocationOutcome: result.RevocationOutcome));
     return 0;
@@ -78,7 +78,7 @@ var status = Add("status", "Show the stored session without network access.");
 status.SetAction((parse, ct) => Run.Execute(async () =>
 {
     using var services = Services(parse);
-    var result = await Auth(services).GetStatusAsync(Setup.ProfileName, ct);
+    var result = await Auth(services).GetStatusAsync(ct);
     ExampleOutput.Print(new(Action: "status", Profile: Setup.ProfileName, Kind: result.Kind,
         ExpiresAtUtc: result.ExpiresAtUtc, Subject: result.Subject, Acr: result.AuthenticationContext,
         Amr: result.AuthenticationMethods.Count == 0 ? null : result.AuthenticationMethods,
@@ -108,7 +108,7 @@ token.Options.Add(print);
 token.SetAction((parse, ct) => Run.Execute(async () =>
 {
     using var services = Services(parse);
-    var result = await Auth(services).GetAccessTokenAsync(Setup.ProfileName, ct);
+    var result = await Auth(services).GetAccessTokenAsync(ct);
     var output = new ExampleOutput(Action: "token", Profile: Setup.ProfileName, ExpiresAtUtc: result.ExpiresAtUtc,
         GrantedScopes: result.GrantedScopes, Source: result.Source);
     if (parse.GetValue(print))

@@ -75,7 +75,7 @@ internal sealed class SessionCoordinator
         _environment = environment ?? Environment.GetEnvironmentVariable;
     }
 
-    internal async Task<LoginResult> LoginAsync(string profile, LoginOptions options, CancellationToken ct)
+    internal async Task<LoginResult> LoginAsync(string? profile, LoginOptions options, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var registration = Resolve(profile);
@@ -124,7 +124,7 @@ internal sealed class SessionCoordinator
         }
     }
 
-    internal async Task<SessionStatus> GetStatusAsync(string profile, CancellationToken ct)
+    internal async Task<SessionStatus> GetStatusAsync(string? profile, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         return await StatusAsync(Resolve(profile), ct).ConfigureAwait(false);
@@ -162,7 +162,7 @@ internal sealed class SessionCoordinator
         return SessionStatusEvaluator.Evaluate(current, _time, registration.Profile.ExpiryMargin);
     }
 
-    internal async Task<AccessToken> GetAccessTokenAsync(string profile, CancellationToken ct)
+    internal async Task<AccessToken> GetAccessTokenAsync(string? profile, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var registration = Resolve(profile);
@@ -176,7 +176,7 @@ internal sealed class SessionCoordinator
 
     // An API rejected `rejected` (TOK-03). Same lock, read, and RefreshAsync path as GetAccessTokenAsync, so the
     // acr check and the commit rules apply unchanged; never starts interaction.
-    internal async Task<AccessToken> RenewAccessTokenAsync(string profile, AccessToken rejected, CancellationToken ct)
+    internal async Task<AccessToken> RenewAccessTokenAsync(string? profile, AccessToken rejected, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var registration = Resolve(profile);
@@ -309,7 +309,7 @@ internal sealed class SessionCoordinator
         return token;
     }
 
-    internal async Task<LogoutResult> LogoutAsync(string profile, LogoutOptions options, CancellationToken ct)
+    internal async Task<LogoutResult> LogoutAsync(string? profile, LogoutOptions options, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var registration = Resolve(profile);
@@ -369,8 +369,13 @@ internal sealed class SessionCoordinator
         return string.IsNullOrWhiteSpace(value) ? null : AccessToken.FromEnvironment(value.Trim());
     }
 
-    private Registration Resolve(string profile)
+    // Null means the only Profile; with several the library never chooses one.
+    private Registration Resolve(string? profile)
     {
+        if (profile is null)
+        {
+            return _profileOrder.Length == 1 ? _profileOrder[0] : throw CliAuthException.ProfileNameRequired();
+        }
         ContractValidation.Identifier(profile);
         return _profiles.TryGetValue(ContractValidation.CanonicalProfileName(profile), out var registration)
             ? registration : throw new CliAuthException(AuthErrorCode.InvalidConfiguration);

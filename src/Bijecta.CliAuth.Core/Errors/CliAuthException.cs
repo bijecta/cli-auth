@@ -40,6 +40,9 @@ public sealed class CliAuthException : Exception
     internal static CliAuthException LeaseTimeoutOutOfRange() =>
         new("The session lease timeout is out of range.", AuthErrorCode.InvalidConfiguration);
 
+    internal static CliAuthException ProfileNameRequired() =>
+        new("A Profile name is required because several Profiles are configured.", AuthErrorCode.InvalidRequest);
+
     internal static CliAuthException SectionNotAMap() =>
         new("The settings section must be a map of names to values.", AuthErrorCode.InvalidConfiguration);
 

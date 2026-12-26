@@ -30,11 +30,12 @@ internal static class CoreUsage
     internal static Task<IReadOnlyList<ProfileSessionStatus>> ListSessionsAsync(ICliAuthenticator auth, CancellationToken ct) =>
         auth.ListSessionsAsync(ct);
 
+    // The calls below name no Profile, which works while there is only one. With several, pass the name first.
     internal static Task<LoginResult> BrowserLoginAsync(ICliAuthenticator auth, CancellationToken ct) =>
-        auth.LoginAsync("work", new LoginOptions(LoginFlow.Browser), ct);
+        auth.LoginAsync(new LoginOptions(LoginFlow.Browser), ct);
 
     internal static Task<LoginResult> DeviceLoginAsync(ICliAuthenticator auth, CancellationToken ct) =>
-        auth.LoginAsync("work", new LoginOptions(LoginFlow.Device,
+        auth.LoginAsync(new LoginOptions(LoginFlow.Device,
             deviceAuthorizationHandler: (prompt, cancellationToken) =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -44,11 +45,11 @@ internal static class CoreUsage
             }), ct);
 
     internal static Task<SessionStatus> LocalStatusAsync(ICliAuthenticator auth, CancellationToken ct) =>
-        auth.GetStatusAsync("work", ct);
+        auth.GetStatusAsync(ct);
 
     internal static Task<AccessToken> SilentTokenAsync(ICliAuthenticator auth, CancellationToken ct) =>
-        auth.GetAccessTokenAsync("work", ct);
+        auth.GetAccessTokenAsync(ct);
 
     internal static Task<LogoutResult> LocalLogoutAsync(ICliAuthenticator auth, CancellationToken ct) =>
-        auth.LogoutAsync("work", new LogoutOptions(), ct);
+        auth.LogoutAsync(new LogoutOptions(), ct);
 }
