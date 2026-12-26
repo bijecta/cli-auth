@@ -86,8 +86,11 @@ projects):
 - `Microsoft.Extensions.DependencyInjection`;
 - `Microsoft.Extensions.Configuration.Json` and `Microsoft.Extensions.Configuration.EnvironmentVariables`.
 
-Save the JSON above as `appsettings.json` and have the build copy it next to the tool. Then, in a console
-project with implicit usings:
+Save the JSON above as `appsettings.json` and have the build copy it next to the tool. Its issuer, client ID,
+scopes and `audience` are examples to replace; `audience` is specific to providers such as Auth0, so remove it
+for others. Your provider needs a public client with the callback `http://127.0.0.1:{port}/callback/`, where the
+OS picks the port unless you set `CallbackPort` ([browser login](browser-login.md),
+[provider guides](../providers/README.md)). Then, in a console project with implicit usings:
 
 ```csharp
 using Bijecta.CliAuth.Core;
@@ -98,11 +101,12 @@ using Microsoft.Extensions.DependencyInjection;
 
 var configuration = new ConfigurationBuilder()
     .AddJsonFile("appsettings.json")   // looked up next to the tool
-    .AddEnvironmentVariables()         // overrides the file
+    .AddEnvironmentVariables("MYCLI_") // overrides the file
     .Build();
 
 var storageDirectory = Path.Combine(
-    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "my-cli", "sessions");
+    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create),
+    "my-cli", "sessions");
 
 var services = new ServiceCollection();
 services.AddCliAuth(auth => auth
@@ -112,6 +116,10 @@ services.AddCliAuth(auth => auth
 
 await using var provider = services.BuildServiceProvider();
 var authenticator = provider.GetRequiredService<ICliAuthenticator>();
+
+await authenticator.LoginAsync("work", new LoginOptions());   // opens the system browser
+var token = await authenticator.GetAccessTokenAsync("work");
+// Send token.Value to your API. Never print or log it.
 ```
 
 This start writes Sessions unencrypted. To encrypt them, use [protected storage](protected-storage.md).
@@ -121,11 +129,12 @@ Alone, that fails with `HostId is required.`, but beside another source of setti
 Profiles from the file are missing. `GetRequiredSection` throws `InvalidOperationException` as soon as
 `AddCliAuth` runs.
 
-An environment variable names an option by its path, with `__` between the parts:
+The prefix keeps unrelated variables, such as one named `AUTH`, out of the settings. After the prefix, a variable
+names an option by its path, with `__` between the parts:
 
 ```text
-Auth__Profiles__work__ClientId
-Auth__Profiles__work__Scopes__0
+MYCLI_Auth__Profiles__work__ClientId
+MYCLI_Auth__Profiles__work__Scopes__0
 ```
 
 The second one is the first entry of the list.

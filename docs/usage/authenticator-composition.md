@@ -269,7 +269,7 @@ var profile = new CliAuthProfileSettings
 };
 ```
 
-Names must be URL-safe and unique, and cannot be one Core owns, in any case: `client_id`, `redirect_uri`,
+Names must be URL-safe and unique, and cannot be one Core owns, ignoring case: `client_id`, `redirect_uri`,
 `response_type`, `scope`, `state`, `nonce`, `code_challenge`, `code_challenge_method`, `prompt`,
 `login_hint`, `acr_values`, `max_age`, `claims`, `grant_type`, `code`, `code_verifier`,
 `refresh_token`, `device_code`, `request`, `request_uri`, and the client authentication names
