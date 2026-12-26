@@ -489,14 +489,14 @@ public sealed class AddCliAuthTests
 
     private sealed class FakeAuthenticator : ICliAuthenticator
     {
-        public Task<AccessToken> GetAccessTokenAsync(string profile, CancellationToken cancellationToken = default) =>
+        public Task<AccessToken> GetAccessTokenAsync(string? profile, CancellationToken cancellationToken = default) =>
             Task.FromResult(new AccessToken("fake-token", DateTimeOffset.UtcNow.AddHours(1)));
 
-        public Task<AccessToken> RenewAccessTokenAsync(string profile, AccessToken rejected, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<LoginResult> LoginAsync(string profile, LoginOptions options, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<SessionStatus> GetStatusAsync(string profile, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<AccessToken> RenewAccessTokenAsync(string? profile, AccessToken rejected, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<LoginResult> LoginAsync(string? profile, LoginOptions options, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<SessionStatus> GetStatusAsync(string? profile, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<ProfileSessionStatus>> ListSessionsAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<LogoutResult> LogoutAsync(string profile, LogoutOptions options, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<LogoutResult> LogoutAsync(string? profile, LogoutOptions options, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class CapturingHandler : HttpMessageHandler

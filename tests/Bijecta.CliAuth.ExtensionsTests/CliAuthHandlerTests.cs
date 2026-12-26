@@ -22,26 +22,26 @@ public sealed class CliAuthHandlerTests
     private sealed class FakeAuthenticator(Func<AccessToken>? first = null) : ICliAuthenticator
     {
         public int GetCalls { get; private set; }
-        public List<(string Profile, AccessToken Rejected)> Renewals { get; } = [];
+        public List<(string? Profile, AccessToken Rejected)> Renewals { get; } = [];
         public Exception? GetFailure { get; init; }
         public Exception? RenewFailure { get; init; }
 
-        public Task<AccessToken> GetAccessTokenAsync(string profile, CancellationToken cancellationToken = default)
+        public Task<AccessToken> GetAccessTokenAsync(string? profile, CancellationToken cancellationToken = default)
         {
             GetCalls++;
             return GetFailure is null ? Task.FromResult((first ?? (() => Token("token-a")))()) : Task.FromException<AccessToken>(GetFailure);
         }
 
-        public Task<AccessToken> RenewAccessTokenAsync(string profile, AccessToken rejected, CancellationToken cancellationToken = default)
+        public Task<AccessToken> RenewAccessTokenAsync(string? profile, AccessToken rejected, CancellationToken cancellationToken = default)
         {
             Renewals.Add((profile, rejected));
             return RenewFailure is null ? Task.FromResult(Token("token-b")) : Task.FromException<AccessToken>(RenewFailure);
         }
 
-        public Task<LoginResult> LoginAsync(string profile, LoginOptions options, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<SessionStatus> GetStatusAsync(string profile, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<LoginResult> LoginAsync(string? profile, LoginOptions options, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<SessionStatus> GetStatusAsync(string? profile, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<ProfileSessionStatus>> ListSessionsAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<LogoutResult> LogoutAsync(string profile, LogoutOptions options, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<LogoutResult> LogoutAsync(string? profile, LogoutOptions options, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class TrackedResponse(HttpStatusCode status) : HttpResponseMessage(status)
