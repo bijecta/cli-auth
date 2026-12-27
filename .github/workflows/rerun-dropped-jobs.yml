@@ -1,0 +1,73 @@
+name: Rerun dropped jobs
+
+# GitHub drops a job that gets no hosted runner within 15 minutes, which happens often to macOS arm64 jobs. This
+# reruns the unsuccessful jobs of a CI run when every one of them was dropped that way. If any job really failed or was
+# cancelled, it does nothing.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+# Runs with a write token, also for fork pull requests: never check out or run code from the CI run here.
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  rerun:
+    name: Rerun jobs that got no runner
+    # Attempt 1 only: this job follows the run through its later attempts itself.
+    if: github.event.workflow_run.run_attempt == 1 && github.event.workflow_run.conclusion != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Rerun until every job got a runner, at most five attempts
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+          # Chosen by the pull request's author, so only ever used as data.
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          EVENT: ${{ github.event.workflow_run.event }}
+          MAX_ATTEMPTS: "5"
+          POLL_SECONDS: "60"
+        run: |
+          for ((attempt = 1; ; attempt++)); do
+            # A failed query is tried again at the next poll.
+            until [[ "$(gh api "repos/$REPO/actions/runs/$RUN_ID" \
+              --jq 'select(.run_attempt >= '"$attempt"') | .status')" == completed ]]; do
+              sleep "$POLL_SECONDS"
+            done
+
+            jobs="$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100" \
+              --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | "\(.id) \(.name)"')"
+            if [[ -z "$jobs" ]]; then
+              echo "Attempt $attempt: every job succeeded."
+              exit 0
+            fi
+            while read -r id name; do
+              messages="$(gh api "repos/$REPO/check-runs/$id/annotations" --jq '.[].message')"
+              if [[ "$messages" != *"not acquired by Runner"* ]]; then
+                echo "Attempt $attempt: '$name' was not dropped for lack of a runner. Nothing to rerun."
+                exit 0
+              fi
+              echo "Attempt $attempt: '$name' got no runner."
+            done <<< "$jobs"
+
+            if ((attempt >= MAX_ATTEMPTS)); then
+              echo "::warning::Still no runner after $attempt attempts. Rerun the failed jobs by hand."
+              exit 0
+            fi
+            # Rerunning an outdated run would cancel the newer run of the same pull request.
+            newest="$(gh api --method GET "repos/$REPO/actions/workflows/$WORKFLOW_ID/runs" \
+              -f branch="$BRANCH" -f event="$EVENT" -F per_page=1 --jq '.workflow_runs[0].id')"
+            if [[ "$newest" != "$RUN_ID" ]]; then
+              echo "A newer CI run exists. Nothing to rerun."
+              exit 0
+            fi
+            gh api --method POST "repos/$REPO/actions/runs/$RUN_ID/rerun-failed-jobs" --silent
+            echo "Started attempt $((attempt + 1))."
+            sleep "$POLL_SECONDS"
+          done
