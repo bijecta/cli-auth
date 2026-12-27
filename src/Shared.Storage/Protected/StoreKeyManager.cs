@@ -79,9 +79,21 @@ internal sealed class StoreKeyManager(SessionRecordFiles files, FileSessionLockP
             // deletion of old entries is best effort.
             // The protector gets its own copy, so nothing it does to the array can change the cached key.
             var toSave = created.Key.ToArray();
-            await CallProtectorAsync(() => protector.SaveAsync(created.KeyId, toSave, ct)).ConfigureAwait(false);
-            // Cleared only after a completed save: an abandoned save may still be reading the copy.
-            CryptographicOperations.ZeroMemory(toSave);
+            try
+            {
+                await CallProtectorAsync(() => protector.SaveAsync(created.KeyId, toSave, ct)).ConfigureAwait(false);
+            }
+            catch
+            {
+                // Never cached or returned, so nothing will use this key.
+                CryptographicOperations.ZeroMemory(created.Key);
+                throw;
+            }
+            finally
+            {
+                // A protector does not read the array once its task has completed, even for an abandoned save.
+                CryptographicOperations.ZeroMemory(toSave);
+            }
             _cached = created;
 
             if (oldKeyId is Guid replaced && replaced != created.KeyId)

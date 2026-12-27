@@ -5,7 +5,7 @@ project is going and what "done" means for each milestone. Detailed checklists f
 an active milestone live in their own plan file (as [storage-plan.md](storage-plan.md)
 did for storage); architecture choices live in [ADRs](decisions/).
 
-Last updated: 2026-12-26.
+Last updated: 2026-12-27.
 
 This file is the only place that records progress and verification; README and
 ARCHITECTURE describe the project and link here. Terms follow the [glossary](../GLOSSARY.md).
@@ -46,7 +46,13 @@ HTTP and DI layer, then the first preview.
   ([ADR 0004](decisions/0004-authenticator-storage-and-profile-scope.md)). Verified on macOS
   with `net11.0`: the full solution's tests pass, the build has no warnings, and AOT
   analysis is clean. CI covers `net10.0`, the other operating systems, and Keycloak.
-- **Next action:** Key protector rules (milestone 6).
+- Done (milestone 6): Key protector rules. The copying and clearing of the Store key around
+  native calls is written once, and the copies made for a save are cleared when it fails too
+  ([ADR 0011](decisions/0011-protected-storage.md), "Deadlines and threads"). Verified on
+  macOS with `net11.0`: the full solution's tests pass and the build has no warnings. CI
+  covers `net10.0`, the other operating systems, their real key protectors, Keycloak, and
+  the Native AOT publish and smoke.
+- **Next action:** `Bijecta.CliAuth.Storage.Protected` (milestone 6).
 
 ## Rules for every milestone
 
@@ -417,8 +423,8 @@ Packaging on its own branch, after milestones 3–5. In this order:
 - Profile definition. Done: Profile names ignore case, tuning a Profile keeps its
   Session, one settings type serves code and configuration, `HostId` names the Host,
   errors name the option, and a Host with one Profile can leave out its name.
-- Key protector rules: write the deadlines, buffer copies, and zeroing of late keys
-  once, behind the key protector interface, instead of in each platform store.
+- Key protector rules. Done: deadlines, key copies, and the clearing of late keys are
+  written once, behind the key protector interface.
 - A protected selection package, `Bijecta.CliAuth.Storage.Protected` (decided
   2026-12-13): it references the three platform stores and offers
   `ProtectedTokenStore.ForCurrentPlatform(dir)` and a probe for the current OS, so
