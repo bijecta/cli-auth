@@ -142,6 +142,31 @@ public sealed class KeyringCallTests
         Assert.True(SpinWait.SpinUntil(() => IsCleared(key), Wait));
     }
 
+    // The deadline passes while the wait is being set up, and the call has already ended when the wait throws.
+    [Fact]
+    public async Task KeyThatArrivesWhileTheWaitFailsIsCleared()
+    {
+        using var release = new ManualResetEventSlim();
+        CancellationToken callToken = default;
+        var key = Sevens();
+        var time = new ExpiringTimeProvider(() =>
+        {
+            release.Set();
+            // The call's token source is disposed by its continuation, so the call has ended.
+            Assert.True(SpinWait.SpinUntil(() => IsDisposed(callToken), Wait));
+        });
+
+        var error = await Assert.ThrowsAsync<CliAuthException>(() => KeyringCall.LoadKeyAsync(token =>
+        {
+            callToken = token;
+            release.Wait(Wait);
+            return new KeyLookup(KeyLookupStatus.Found, key);
+        }, KeyringCall.DefaultDeadline, time, Ct).WaitAsync(Wait, Ct));
+
+        Assert.Equal(AuthErrorCode.StorageUnavailable, error.ErrorCode);
+        Assert.True(SpinWait.SpinUntil(() => IsCleared(key), Wait));
+    }
+
     [Fact]
     public async Task DeliveredKeyIsNotCleared()
     {
@@ -210,6 +235,20 @@ public sealed class KeyringCallTests
         Assert.True(SpinWait.SpinUntil(() => IsCleared(array), Wait));
     }
 
+    // Repeated, because a copy made too late is only seen when the caller clears its array before the call starts.
+    [Fact]
+    public async Task SaveCopyIsMadeBeforeTheCallIsQueued()
+    {
+        for (var attempt = 0; attempt < 200; attempt++)
+        {
+            var key = Sevens();
+            var saving = KeyringCall.UseKeyAsync(key, (bytes, _) => bytes.ToArray(), KeyringCall.DefaultDeadline,
+                new FakeTimeProvider(), Ct);
+            Array.Clear(key);
+            Assert.Equal(Sevens(), await saving.WaitAsync(Wait, Ct));
+        }
+    }
+
     [Fact]
     public async Task SaveCopyIsClearedWhenTheCallThrows()
     {
@@ -258,5 +297,23 @@ public sealed class KeyringCallTests
         using var registration = token.Register(() => cancelled.TrySetResult());
         cancelled.Task.Wait(Wait);
         return 0;
+    }
+
+    // A clock whose deadline passes as soon as its timer is created; afterExpiry runs before the timer is returned.
+    private sealed class ExpiringTimeProvider(Action afterExpiry) : TimeProvider
+    {
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            callback(state);
+            afterExpiry();
+            return new ExpiredTimer();
+        }
+
+        private sealed class ExpiredTimer : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+            public void Dispose() { }
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
     }
 }

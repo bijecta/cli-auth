@@ -72,8 +72,10 @@ internal sealed class StoreKeyManager(SessionRecordFiles files, FileSessionLockP
                 return existing;
             }
 
-            var created = new StoreKey(Guid.NewGuid(), RandomNumberGenerator.GetBytes(ProtectedRecordCodec.KeySize));
-            await files.WriteAsync(StoreFileName, Serialize(created.KeyId), ct).ConfigureAwait(false);
+            var newKeyId = Guid.NewGuid();
+            await files.WriteAsync(StoreFileName, Serialize(newKeyId), ct).ConfigureAwait(false);
+            // Generated only now, so a failed write leaves no key bytes behind.
+            var created = new StoreKey(newKeyId, RandomNumberGenerator.GetBytes(ProtectedRecordCodec.KeySize));
             // A failed save leaves store.json naming a key that is not found, so the next write replaces it.
             // A save abandoned at its deadline may still complete later, leaving a rare orphaned keyring entry;
             // deletion of old entries is best effort.

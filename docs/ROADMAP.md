@@ -49,9 +49,9 @@ HTTP and DI layer, then the first preview.
 - Done (milestone 6): Key protector rules. The copying and clearing of the Store key around
   native calls is written once, and the copies made for a save are cleared when it fails too
   ([ADR 0011](decisions/0011-protected-storage.md), "Deadlines and threads"). Verified on
-  macOS with `net11.0`: the full solution's tests pass and the build has no warnings. CI
-  covers `net10.0`, the other operating systems, their real key protectors, Keycloak, and
-  the Native AOT publish and smoke.
+  macOS with `net11.0`: the full solution's tests pass, the build has no warnings, and AOT
+  analysis is clean. CI covers `net10.0`, the other operating systems, their real key
+  protectors, and Keycloak.
 - **Next action:** `Bijecta.CliAuth.Storage.Protected` (milestone 6).
 
 ## Rules for every milestone
