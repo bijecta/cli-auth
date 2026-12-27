@@ -10,9 +10,38 @@ key, as with the plaintext store. The design and its trade-offs are in
 
 ## Choose a store per OS
 
-Each package has one public store. The host selects it explicitly: it passes the store, and the
-required persistence stays at its default, `PersistenceMode.Protected`. The library never picks
-a store by OS and never falls back to plaintext.
+Reference `Bijecta.CliAuth.Storage.Protected` and ask it for the current OS's store:
+
+```csharp
+using Bijecta.CliAuth.Core;
+using Bijecta.CliAuth.Storage.Protected;
+
+// settings is a CliAuthSettings with the Host ID and Profiles.
+var authenticator = new CliAuthenticator(settings, ProtectedTokenStore.ForCurrentPlatform(storageDirectory));
+```
+
+With the Extensions package, pass the same store to the builder:
+
+```csharp
+using Bijecta.CliAuth.Extensions;
+using Bijecta.CliAuth.Storage.Protected;
+
+services.AddCliAuth(auth => auth
+    .AddSettings(settings)
+    .UseTokenStore(ProtectedTokenStore.ForCurrentPlatform(storageDirectory)));
+```
+
+The host makes this call explicitly. Required persistence stays at its default,
+`PersistenceMode.Protected`. The library never picks a store on its own and never falls back to
+plaintext. Creating the store does no I/O, so a locked or missing keyring shows up in the probe
+or on first use. On an OS without a protected store the call throws
+`CliAuthException(StorageUnavailable)`.
+
+The result is the platform package's own store, so files, keys and locks are the same: a host that
+moves to this call from its own choice of store keeps its sessions when the directory stays the same.
+
+Each platform package has one public store. A host that runs on one OS, such as macOS only, can
+reference that package alone and create the store itself:
 
 | OS | Package | Store | Where the key lives |
 |---|---|---|---|
@@ -22,28 +51,16 @@ a store by OS and never falls back to plaintext.
 
 Each store takes an absolute storage directory, like `FileTokenStore`. Each is marked with
 `[SupportedOSPlatform]`, so the platform analyzer flags a call that is not guarded by an OS
-check. Constructing one on another OS throws `CliAuthException(StorageUnavailable)`. A CLI
-that ships for several OSes references the packages it needs and chooses by OS itself:
+check. Constructing one on another OS throws `CliAuthException(StorageUnavailable)`.
 
-```csharp
-ITokenStore CreateProtectedStore(string directory)
-{
-    if (OperatingSystem.IsWindows()) { return new DpapiTokenStore(directory); }
-    if (OperatingSystem.IsMacOS()) { return new KeychainTokenStore(directory); }
-    if (OperatingSystem.IsLinux()) { return new SecretServiceTokenStore(directory); }
-    throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
-}
-
-// settings is a CliAuthSettings with the Host ID and Profiles.
-var authenticator = new CliAuthenticator(settings, CreateProtectedStore(storageDirectory));
-```
-
-The [sample CLI](../../samples/Bijecta.CliAuth.Sample.Cli/Program.cs) does exactly this. Its
-persistent commands take `--storage protected` (the default) or `--storage plaintext`.
+The [sample CLI](../../samples/Bijecta.CliAuth.Sample.Cli/Program.cs) uses the selection package.
+Its persistent commands take `--storage protected` (the default) or `--storage plaintext`.
 
 ## Probe first
 
-Each store has `static ValueTask<ProtectedStoreAvailability> ProbeAsync(CancellationToken)`. It
+`ProtectedTokenStore.ProbeAsync` probes the current OS's store and returns `ServiceMissing` on an
+OS without one. Each platform store has the same
+`static ValueTask<ProtectedStoreAvailability> ProbeAsync(CancellationToken)`. The probe
 reads and writes no session or key, never prompts, and finishes within the keyring deadline
 (10 seconds). It lets a host tell the user what to do before a login fails:
 

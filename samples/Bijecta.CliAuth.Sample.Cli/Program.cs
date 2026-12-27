@@ -4,9 +4,7 @@ using System.Net.Http;
 using Bijecta.CliAuth.Core;
 using Bijecta.CliAuth.Sample.Cli;
 using Bijecta.CliAuth.Storage.File;
-using Bijecta.CliAuth.Storage.Linux;
-using Bijecta.CliAuth.Storage.MacOS;
-using Bijecta.CliAuth.Storage.Windows;
+using Bijecta.CliAuth.Storage.Protected;
 
 const string TokenVariable = "BIJECTA_SAMPLE_TOKEN";
 
@@ -103,8 +101,8 @@ LoginOptions Options(ParseResult parse) => ChooseFlow(parse) switch
 };
 
 // Explicit selection on both sides: the authenticator requires the persistence mode and the store declares it. The
-// sample itself picks the protected store for the host OS; the library never selects a backend, and nothing falls back
-// to plaintext.
+// sample asks for the current OS's protected store explicitly; the library never does so on its own, and nothing falls
+// back to plaintext.
 (CliAuthenticator Auth, string Profile, SocketsHttpHandler? Handler) Persistent(ParseResult parse, bool single = true)
 {
     var names = parse.GetValue(profiles)!;
@@ -112,7 +110,7 @@ LoginOptions Options(ParseResult parse) => ChooseFlow(parse) switch
     var directory = parse.GetValue(storageDir)!;
     var (persistence, store) = parse.GetValue(storage) switch
     {
-        "protected" => (PersistenceMode.Protected, ProtectedStore(directory)),
+        "protected" => (PersistenceMode.Protected, ProtectedTokenStore.ForCurrentPlatform(directory)),
         "plaintext" => (PersistenceMode.Plaintext, (ITokenStore)new FileTokenStore(directory)),
         _ => throw new CliAuthException(AuthErrorCode.InvalidConfiguration) // Unreachable: the parser rejects others.
     };
@@ -253,7 +251,7 @@ var probe = new Command("probe", "Report whether this OS's protected store is us
 Add(probe);
 probe.SetAction((_, cancellationToken) => Run(async () =>
 {
-    var availability = await ProbeProtectedStore(cancellationToken);
+    var availability = await ProtectedTokenStore.ProbeAsync(cancellationToken);
     SampleOutput.Print(new(Availability: availability));
     if (availability == ProtectedStoreAvailability.Available) { return 0; }
     Console.Error.WriteLine("The protected store is not usable here. Fix the keyring, or pass --storage plaintext to store tokens unencrypted.");
@@ -261,22 +259,6 @@ probe.SetAction((_, cancellationToken) => Run(async () =>
 }, cancellationToken));
 
 return await root.Parse(args).InvokeAsync();
-
-static ITokenStore ProtectedStore(string directory)
-{
-    if (OperatingSystem.IsWindows()) { return new DpapiTokenStore(directory); }
-    if (OperatingSystem.IsMacOS()) { return new KeychainTokenStore(directory); }
-    if (OperatingSystem.IsLinux()) { return new SecretServiceTokenStore(directory); }
-    throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
-}
-
-static ValueTask<ProtectedStoreAvailability> ProbeProtectedStore(CancellationToken cancellationToken)
-{
-    if (OperatingSystem.IsWindows()) { return DpapiTokenStore.ProbeAsync(cancellationToken); }
-    if (OperatingSystem.IsMacOS()) { return KeychainTokenStore.ProbeAsync(cancellationToken); }
-    if (OperatingSystem.IsLinux()) { return SecretServiceTokenStore.ProbeAsync(cancellationToken); }
-    return ValueTask.FromResult(ProtectedStoreAvailability.ServiceMissing);
-}
 
 static async Task<int> Run(Func<Task<int>> action, CancellationToken cancellationToken)
 {

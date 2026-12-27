@@ -10,8 +10,6 @@
     <ProjectReference Include="../../src/Bijecta.CliAuth.Extensions/Bijecta.CliAuth.Extensions.csproj" />
     <!-- The persistent commands select protected (default) or plaintext storage explicitly with the storage option. -->
     <ProjectReference Include="../../src/Bijecta.CliAuth.Storage.File/Bijecta.CliAuth.Storage.File.csproj" />
-    <ProjectReference Include="../../src/Bijecta.CliAuth.Storage.MacOS/Bijecta.CliAuth.Storage.MacOS.csproj" />
-    <ProjectReference Include="../../src/Bijecta.CliAuth.Storage.Linux/Bijecta.CliAuth.Storage.Linux.csproj" />
-    <ProjectReference Include="../../src/Bijecta.CliAuth.Storage.Windows/Bijecta.CliAuth.Storage.Windows.csproj" />
+    <ProjectReference Include="../../src/Bijecta.CliAuth.Storage.Protected/Bijecta.CliAuth.Storage.Protected.csproj" />
   </ItemGroup>
 </Project>

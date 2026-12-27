@@ -12,6 +12,7 @@
     <ProjectReference Include="../../src/Bijecta.CliAuth.Storage.Windows/Bijecta.CliAuth.Storage.Windows.csproj" />
     <ProjectReference Include="../../src/Bijecta.CliAuth.Storage.MacOS/Bijecta.CliAuth.Storage.MacOS.csproj" />
     <ProjectReference Include="../../src/Bijecta.CliAuth.Storage.Linux/Bijecta.CliAuth.Storage.Linux.csproj" />
+    <ProjectReference Include="../../src/Bijecta.CliAuth.Storage.Protected/Bijecta.CliAuth.Storage.Protected.csproj" />
     <!-- The child process for ProbeWithoutSessionBusIsNoSession, which prints the Secret Service probe. -->
     <ProjectReference Include="../Bijecta.CliAuth.SessionProcess/Bijecta.CliAuth.SessionProcess.csproj" ReferenceOutputAssembly="false" SetTargetFramework="TargetFramework=net11.0"
       OutputItemType="SessionProcessAssembly" />

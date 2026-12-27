@@ -68,6 +68,15 @@
           "Bijecta.CliAuth.Core": "[0.1.0-alpha.1, )"
         }
       },
+      "bijecta.cliauth.storage.protected": {
+        "type": "Project",
+        "dependencies": {
+          "Bijecta.CliAuth.Core": "[0.1.0-alpha.1, )",
+          "Bijecta.CliAuth.Storage.Linux": "[0.1.0-alpha.1, )",
+          "Bijecta.CliAuth.Storage.MacOS": "[0.1.0-alpha.1, )",
+          "Bijecta.CliAuth.Storage.Windows": "[0.1.0-alpha.1, )"
+        }
+      },
       "bijecta.cliauth.storage.windows": {
         "type": "Project",
         "dependencies": {
