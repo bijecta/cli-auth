@@ -10,6 +10,7 @@ internal sealed class FakeKeyProtector : IStoreKeyProtector
     private readonly Dictionary<Guid, byte[]> _keys = [];
     private readonly List<(string Operation, Guid KeyId)> _log = [];
     private readonly List<byte[]> _returned = [];
+    private readonly List<byte[]> _saveArrays = [];
     private readonly TaskCompletionSource _slowSaveStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _slowLoadStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private volatile bool _unavailable;
@@ -57,6 +58,12 @@ internal sealed class FakeKeyProtector : IStoreKeyProtector
         get { lock (_gate) { return [.. _returned]; } }
     }
 
+    /// <summary>The arrays handed to saves, including saves that failed.</summary>
+    internal IReadOnlyList<byte[]> SaveArrays
+    {
+        get { lock (_gate) { return [.. _saveArrays]; } }
+    }
+
     internal void FailNextSave() => Volatile.Write(ref _failNextSave, 1);
 
     internal IReadOnlyList<(string Operation, Guid KeyId)> Log { get { lock (_gate) { return [.. _log]; } } }
@@ -87,7 +94,11 @@ internal sealed class FakeKeyProtector : IStoreKeyProtector
     public async ValueTask SaveAsync(Guid keyId, byte[] key, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        lock (_gate) { _log.Add(("Save", keyId)); }
+        lock (_gate)
+        {
+            _log.Add(("Save", keyId));
+            _saveArrays.Add(key);
+        }
         if (_unavailable || Interlocked.Exchange(ref _failNextSave, 0) == 1)
         {
             throw new CliAuthException(AuthErrorCode.StorageUnavailable);

@@ -84,7 +84,7 @@ internal sealed class DpapiKeyProtector : IStoreKeyProtector
             return new KeyLookup(KeyLookupStatus.NotFound, null);
         }
         var blob = contents[KeyIdSize..];
-        return await KeyringCall.RunAsync(token => Unprotect(blob, token), KeyringCall.DefaultDeadline, _time, ct)
+        return await KeyringCall.LoadKeyAsync(_ => Unprotect(blob), KeyringCall.DefaultDeadline, _time, ct)
             .ConfigureAwait(false);
     }
 
@@ -92,13 +92,16 @@ internal sealed class DpapiKeyProtector : IStoreKeyProtector
     {
         ArgumentNullException.ThrowIfNull(key);
         ct.ThrowIfCancellationRequested();
-        var blob = await KeyringCall.RunAsync(_ => Protect(key), KeyringCall.DefaultDeadline, _time, ct)
-            .ConfigureAwait(false);
+        var blob = await KeyringCall.UseKeyAsync(key,
+            (input, _) => _protect(input, out int _) ?? throw new CliAuthException(AuthErrorCode.StorageUnavailable),
+            KeyringCall.DefaultDeadline, _time, ct).ConfigureAwait(false);
         var contents = new byte[KeyIdSize + blob.Length];
         keyId.TryWriteBytes(contents, bigEndian: true, out _);
         blob.CopyTo(contents, KeyIdSize);
         // store.json and store.key share the staging stem ".store.", so each write's orphan cleanup may remove the
         // other's staging files; that is safe because both are written only under the store-wide lease.
+        // The write stays outside KeyringCall: an abandoned write could finish after the lease is released and
+        // overwrite a newer key.
         await _files.WriteAsync(KeyFileName, contents, ct).ConfigureAwait(false);
     }
 
@@ -134,23 +137,8 @@ internal sealed class DpapiKeyProtector : IStoreKeyProtector
         return contents.AsSpan(0, KeyIdSize).SequenceEqual(expected);
     }
 
-    // Runs inside KeyringCall. The native call gets this call's own copy of the caller's key, cleared afterwards even
-    // when the call has been abandoned at its deadline.
-    private byte[] Protect(byte[] key)
-    {
-        var input = key.ToArray();
-        try
-        {
-            return _protect(input, out _) ?? throw new CliAuthException(AuthErrorCode.StorageUnavailable);
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(input);
-        }
-    }
-
-    // Runs inside KeyringCall. A key unprotected after the call was abandoned is cleared instead of left to the GC.
-    private KeyLookup Unprotect(byte[] blob, CancellationToken token)
+    // Runs inside KeyringCall.
+    private KeyLookup Unprotect(byte[] blob)
     {
         var key = _unprotect(blob, out var error);
         if (key is null)
@@ -158,11 +146,6 @@ internal sealed class DpapiKeyProtector : IStoreKeyProtector
             return error is Crypt32.ErrorInvalidData or Crypt32.NteBadData or Crypt32.NteBadKeyState
                 ? new KeyLookup(KeyLookupStatus.NotFound, null)
                 : new KeyLookup(KeyLookupStatus.Unavailable, null);
-        }
-        if (token.IsCancellationRequested)
-        {
-            CryptographicOperations.ZeroMemory(key);
-            return new KeyLookup(KeyLookupStatus.Unavailable, null);
         }
         return new KeyLookup(KeyLookupStatus.Found, key);
     }

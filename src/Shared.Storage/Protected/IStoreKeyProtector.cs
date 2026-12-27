@@ -13,7 +13,10 @@ internal enum KeyLookupStatus
     Unavailable
 }
 
-/// <summary>A lookup result; <see cref="Key"/> is set only when <see cref="Status"/> is Found.</summary>
+/// <summary>
+/// A lookup result. A protector returns <see cref="Key"/> only with Found. Inside <see cref="KeyringCall.LoadKeyAsync"/>
+/// another status may still carry bytes, which that method clears and removes.
+/// </summary>
 internal readonly record struct KeyLookup(KeyLookupStatus Status, byte[]? Key);
 
 /// <summary>
@@ -34,9 +37,9 @@ internal interface IStoreKeyProtector
 
     /// <summary>Stores the key; failure is <c>CliAuthException(StorageUnavailable)</c>.</summary>
     /// <remarks>
-    /// <paramref name="key"/> stays owned by the caller: do not retain or modify it (copy it first if a native call
-    /// needs a buffer to clear). The caller passes a copy it never uses again, so a call abandoned at its deadline
-    /// cannot affect the store's key.
+    /// <paramref name="key"/> stays owned by the caller: do not retain or modify it. Do not read <c>key</c> after the
+    /// returned task has completed: the caller clears it then. A native call that may outlive the task gets its own copy,
+    /// which <see cref="KeyringCall.UseKeyAsync"/> makes and clears.
     /// </remarks>
     ValueTask SaveAsync(Guid keyId, byte[] key, CancellationToken ct);
 

@@ -72,16 +72,30 @@ internal sealed class StoreKeyManager(SessionRecordFiles files, FileSessionLockP
                 return existing;
             }
 
-            var created = new StoreKey(Guid.NewGuid(), RandomNumberGenerator.GetBytes(ProtectedRecordCodec.KeySize));
-            await files.WriteAsync(StoreFileName, Serialize(created.KeyId), ct).ConfigureAwait(false);
+            var newKeyId = Guid.NewGuid();
+            await files.WriteAsync(StoreFileName, Serialize(newKeyId), ct).ConfigureAwait(false);
+            // Generated only now, so a failed write leaves no key bytes behind.
+            var created = new StoreKey(newKeyId, RandomNumberGenerator.GetBytes(ProtectedRecordCodec.KeySize));
             // A failed save leaves store.json naming a key that is not found, so the next write replaces it.
             // A save abandoned at its deadline may still complete later, leaving a rare orphaned keyring entry;
             // deletion of old entries is best effort.
             // The protector gets its own copy, so nothing it does to the array can change the cached key.
             var toSave = created.Key.ToArray();
-            await CallProtectorAsync(() => protector.SaveAsync(created.KeyId, toSave, ct)).ConfigureAwait(false);
-            // Cleared only after a completed save: an abandoned save may still be reading the copy.
-            CryptographicOperations.ZeroMemory(toSave);
+            try
+            {
+                await CallProtectorAsync(() => protector.SaveAsync(created.KeyId, toSave, ct)).ConfigureAwait(false);
+            }
+            catch
+            {
+                // Never cached or returned, so nothing will use this key.
+                CryptographicOperations.ZeroMemory(created.Key);
+                throw;
+            }
+            finally
+            {
+                // A protector does not read the array once its task has completed, even for an abandoned save.
+                CryptographicOperations.ZeroMemory(toSave);
+            }
             _cached = created;
 
             if (oldKeyId is Guid replaced && replaced != created.KeyId)

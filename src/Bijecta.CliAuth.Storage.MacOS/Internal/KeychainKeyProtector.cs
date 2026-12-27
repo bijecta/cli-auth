@@ -1,5 +1,4 @@
 using System.Runtime.Versioning;
-using System.Security.Cryptography;
 using Bijecta.CliAuth.Core;
 using Bijecta.CliAuth.Storage.Internal;
 
@@ -67,7 +66,7 @@ internal sealed class KeychainKeyProtector : IStoreKeyProtector
     {
         ct.ThrowIfCancellationRequested();
         var account = Account(keyId);
-        return await KeyringCall.RunAsync(token => Read(account, token), KeyringCall.InteractiveReadDeadline, _time, ct)
+        return await KeyringCall.LoadKeyAsync(_ => Read(account), KeyringCall.InteractiveReadDeadline, _time, ct)
             .ConfigureAwait(false);
     }
 
@@ -76,14 +75,14 @@ internal sealed class KeychainKeyProtector : IStoreKeyProtector
         ArgumentNullException.ThrowIfNull(key);
         ct.ThrowIfCancellationRequested();
         var account = Account(keyId);
-        var status = await KeyringCall.RunAsync(
-            _ => Unlocked() ? WithCopy(key, data => _keychain.Add(Service, account, Label, data)) : KeychainLocked,
+        var status = await KeyringCall.UseKeyAsync(key,
+            (data, _) => Unlocked() ? _keychain.Add(Service, account, Label, data) : KeychainLocked,
             KeyringCall.DefaultDeadline, _time, ct).ConfigureAwait(false);
         if (status == SecurityFramework.ErrSecDuplicateItem)
         {
             // Only after an abandoned save, or a key id reused by chance: replace the data of the existing item.
-            status = await KeyringCall.RunAsync(
-                _ => Unlocked() ? WithCopy(key, data => _keychain.Update(Service, account, data)) : KeychainLocked,
+            status = await KeyringCall.UseKeyAsync(key,
+                (data, _) => Unlocked() ? _keychain.Update(Service, account, data) : KeychainLocked,
                 KeyringCall.DefaultDeadline, _time, ct).ConfigureAwait(false);
         }
         if (status != SecurityFramework.ErrSecSuccess) { throw new CliAuthException(AuthErrorCode.StorageUnavailable); }
@@ -114,36 +113,15 @@ internal sealed class KeychainKeyProtector : IStoreKeyProtector
         _keychain.DefaultStatus(out var keychainStatus) == SecurityFramework.ErrSecSuccess &&
         (keychainStatus & SecurityFramework.UnlockStateStatus) != 0;
 
-    // Runs inside KeyringCall. The native call gets this call's own copy of the caller's key, cleared afterwards even
-    // when the call has been abandoned at its deadline.
-    private static int WithCopy(byte[] key, Func<byte[], int> call)
-    {
-        var data = key.ToArray();
-        try
-        {
-            return call(data);
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(data);
-        }
-    }
-
-    // Runs inside KeyringCall. A key read after the call was abandoned is cleared instead of left to the GC.
-    private KeyLookup Read(string account, CancellationToken token)
+    // Runs inside KeyringCall, which clears any bytes returned without Found.
+    private KeyLookup Read(string account)
     {
         if (!Unlocked()) { return new KeyLookup(KeyLookupStatus.Unavailable, null); }
         var status = _keychain.Read(Service, account, out var data);
-        if (status == SecurityFramework.ErrSecItemNotFound) { return new KeyLookup(KeyLookupStatus.NotFound, null); }
+        if (status == SecurityFramework.ErrSecItemNotFound) { return new KeyLookup(KeyLookupStatus.NotFound, data); }
         if (status != SecurityFramework.ErrSecSuccess || data is null)
         {
-            if (data is not null) { CryptographicOperations.ZeroMemory(data); }
-            return new KeyLookup(KeyLookupStatus.Unavailable, null);
-        }
-        if (token.IsCancellationRequested)
-        {
-            CryptographicOperations.ZeroMemory(data);
-            return new KeyLookup(KeyLookupStatus.Unavailable, null);
+            return new KeyLookup(KeyLookupStatus.Unavailable, data);
         }
         return new KeyLookup(KeyLookupStatus.Found, data);
     }

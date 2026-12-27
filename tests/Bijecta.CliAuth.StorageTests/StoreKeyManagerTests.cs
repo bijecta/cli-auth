@@ -263,6 +263,65 @@ public sealed class StoreKeyManagerTests
         Assert.Equal(key.KeyId, await manager.ReadKeyIdAsync(Ct));
     }
 
+    [Theory]
+    [InlineData("success")]
+    [InlineData("failure")]
+    [InlineData("deadline")]
+    [InlineData("cancellation")]
+    public async Task SaveCopyIsCleared(string outcome)
+    {
+        using var directory = new TestDirectory();
+        var time = new FakeTimeProvider();
+        var fake = new FakeKeyProtector { SlowSaveClock = outcome is "deadline" or "cancellation" ? time : null };
+        if (outcome == "failure") { fake.FailNextSave(); }
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var writing = NewManager(directory.Path, fake).GetOrCreateForWriteAsync(cancel.Token).AsTask();
+
+        switch (outcome)
+        {
+            case "success":
+                await writing.WaitAsync(Wait, Ct);
+                break;
+            case "failure":
+                AssertStorageUnavailable(await Assert.ThrowsAsync<CliAuthException>(() => writing.WaitAsync(Wait, Ct)));
+                break;
+            case "deadline":
+                await fake.SlowSaveStarted.WaitAsync(Wait, Ct);
+                time.Advance(KeyringCall.DefaultDeadline + TimeSpan.FromSeconds(1));
+                AssertStorageUnavailable(await Assert.ThrowsAsync<CliAuthException>(() => writing.WaitAsync(Wait, Ct)));
+                break;
+            default:
+                await fake.SlowSaveStarted.WaitAsync(Wait, Ct);
+                await cancel.CancelAsync();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => writing.WaitAsync(Wait, Ct));
+                break;
+        }
+
+        var saved = Assert.Single(fake.SaveArrays);
+        Assert.All(saved, value => Assert.Equal(0, value));
+    }
+
+    [Fact]
+    public async Task AFailedSaveIsReplacedByTheNextWrite()
+    {
+        using var directory = new TestDirectory();
+        var fake = new FakeKeyProtector();
+        var manager = NewManager(directory.Path, fake);
+        fake.FailNextSave();
+        await Assert.ThrowsAsync<CliAuthException>(() => manager.GetOrCreateForWriteAsync(Ct).AsTask());
+        var failed = await manager.ReadKeyIdAsync(Ct);
+
+        var key = await manager.GetOrCreateForWriteAsync(Ct);
+
+        Assert.NotEqual(failed, key.KeyId);
+        Assert.Contains(key.Key, value => value != 0);
+        Assert.Equal(key.Key, Assert.Single(fake.Keys).Value);
+        var read = await NewManager(directory.Path, fake).GetForReadAsync(Ct);
+        Assert.NotNull(read);
+        Assert.Equal(key.KeyId, read.KeyId);
+        Assert.Equal(key.Key, read.Key);
+    }
+
     [Fact]
     public async Task KeyIdChangeOnDiskIsPickedUp()
     {
