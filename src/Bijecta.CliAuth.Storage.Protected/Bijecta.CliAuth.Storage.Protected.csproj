@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Bijecta.CliAuth.Core/Bijecta.CliAuth.Core.csproj" />
+    <ProjectReference Include="../Bijecta.CliAuth.Storage.Linux/Bijecta.CliAuth.Storage.Linux.csproj" />
+    <ProjectReference Include="../Bijecta.CliAuth.Storage.MacOS/Bijecta.CliAuth.Storage.MacOS.csproj" />
+    <ProjectReference Include="../Bijecta.CliAuth.Storage.Windows/Bijecta.CliAuth.Storage.Windows.csproj" />
+  </ItemGroup>
+</Project>

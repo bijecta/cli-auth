@@ -11,6 +11,7 @@ public sealed class PackageBoundaryTests
     [InlineData("Bijecta.CliAuth.Storage.MacOS")]
     [InlineData("Bijecta.CliAuth.Storage.Linux")]
     [InlineData("Bijecta.CliAuth.Storage.Windows")]
+    [InlineData("Bijecta.CliAuth.Storage.Protected")]
     public void PackageReferencesRespectCoreAndPlatformBoundaries(string package)
     {
         var project = XDocument.Load(Path.Combine(
@@ -23,6 +24,16 @@ public sealed class PackageBoundaryTests
         if (package == "Bijecta.CliAuth.Core")
         {
             Assert.Empty(references);
+        }
+        else if (package == "Bijecta.CliAuth.Storage.Protected")
+        {
+            // The selection package joins the three platform packages, and adds nothing else.
+            Assert.Equal(
+                ["Bijecta.CliAuth.Core", "Bijecta.CliAuth.Storage.Linux", "Bijecta.CliAuth.Storage.MacOS",
+                    "Bijecta.CliAuth.Storage.Windows"],
+                references.Order(StringComparer.Ordinal));
+            Assert.Empty(project.Descendants("PackageReference"));
+            Assert.Empty(project.Descendants("Import"));
         }
         else
         {
