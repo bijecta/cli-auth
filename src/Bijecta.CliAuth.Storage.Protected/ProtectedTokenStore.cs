@@ -17,7 +17,7 @@ public static class ProtectedTokenStore
 {
     /// <summary>
     /// Creates the current OS's protected store for an explicitly supplied absolute directory, without accessing the
-    /// filesystem or the keyring. The result is the platform package's own store, which also provides the session
+    /// filesystem or the key protector. The result is the platform package's own store, which also provides the session
     /// locks, so files, keys and locks are those of that store.
     /// </summary>
     /// <param name="storageDirectory">The Host-selected absolute directory for the session files.</param>

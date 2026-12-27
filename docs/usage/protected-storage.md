@@ -13,6 +13,7 @@ key, as with the plaintext store. The design and its trade-offs are in
 Reference `Bijecta.CliAuth.Storage.Protected` and ask it for the current OS's store:
 
 ```csharp
+using Bijecta.CliAuth.Core;
 using Bijecta.CliAuth.Storage.Protected;
 
 // settings is a CliAuthSettings with the Host ID and Profiles.
@@ -22,6 +23,9 @@ var authenticator = new CliAuthenticator(settings, ProtectedTokenStore.ForCurren
 With the Extensions package, pass the same store to the builder:
 
 ```csharp
+using Bijecta.CliAuth.Extensions;
+using Bijecta.CliAuth.Storage.Protected;
+
 services.AddCliAuth(auth => auth
     .AddSettings(settings)
     .UseTokenStore(ProtectedTokenStore.ForCurrentPlatform(storageDirectory)));

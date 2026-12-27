@@ -113,7 +113,7 @@ The [roadmap](docs/ROADMAP.md) lists the ordered milestones and their status. Th
 one is a first preview release.
 
 Protected storage is the recommended store (the sample uses it unless told otherwise),
-and the preview is to make it a one-line choice for every OS. Plaintext files stay an
+and `Storage.Protected` makes it a one-line choice for every OS. Plaintext files stay an
 explicit opt-in, never a fallback. Workers, client credentials, and token exchange are
 outside scope. Scaffold packages are not release artifacts.
 

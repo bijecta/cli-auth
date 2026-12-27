@@ -2,6 +2,7 @@ using Bijecta.CliAuth.Core;
 using Bijecta.CliAuth.Storage.File;
 using Bijecta.CliAuth.Storage.Linux;
 using Bijecta.CliAuth.Storage.MacOS;
+using Bijecta.CliAuth.Storage.Protected;
 using Bijecta.CliAuth.Storage.Windows;
 
 // This project references all four storage assemblies, which each compile the shared internal types, so it must name only
@@ -15,6 +16,13 @@ if (args is ["probe"])
         : OperatingSystem.IsMacOS() ? await KeychainTokenStore.ProbeAsync()
         : OperatingSystem.IsLinux() ? await SecretServiceTokenStore.ProbeAsync()
         : ProtectedStoreAvailability.ServiceMissing);
+    return;
+}
+
+// One-shot mode: creates the host OS's protected store through the selection package, prints its type, and exits.
+if (args is ["create", var createDirectory])
+{
+    Console.WriteLine(ProtectedTokenStore.ForCurrentPlatform(createDirectory).GetType().Name);
     return;
 }
 

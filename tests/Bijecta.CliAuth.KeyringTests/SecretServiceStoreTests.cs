@@ -66,9 +66,6 @@ public sealed class SecretServiceStoreTests
         Assert.Equal(ProtectedStoreAvailability.Available, availability);
     }
 
-    // The child process inherits this environment without a session bus and prints its own probe result: no
-    // DBUS_SESSION_BUS_ADDRESS, and XDG_RUNTIME_DIR pointing at an empty directory, so there is no $XDG_RUNTIME_DIR/bus
-    // socket for the probe (or GDBus) to fall back to.
     [Fact]
     public async Task ProbeWithoutSessionBusIsNoSession()
     {
@@ -79,7 +76,28 @@ public sealed class SecretServiceStoreTests
         }
         // Without libsecret the probe reports ServiceMissing before it looks at the session bus.
         KeyringTestSupport.RequireAvailable(await SecretServiceTokenStore.ProbeAsync(Ct));
+        Assert.Equal(nameof(ProtectedStoreAvailability.NoSession), await RunWithoutSessionBusAsync("probe"));
+    }
 
+    // A Host creates its store for every command, so `--help` on a machine without a keyring depends on this.
+    [Fact]
+    public async Task CreatingTheSelectedStoreNeedsNoKeyring()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            Assert.Skip("Linux Secret Service only.");
+            return;
+        }
+        using var directory = new TemporaryDirectory(DirectoryPrefix);
+        Assert.Equal(nameof(SecretServiceTokenStore), await RunWithoutSessionBusAsync("create", directory.Path));
+        Assert.False(Directory.Exists(directory.Path));
+    }
+
+    // Runs the helper process in this environment without a session bus and returns what it prints: no
+    // DBUS_SESSION_BUS_ADDRESS, and XDG_RUNTIME_DIR pointing at an empty directory, so there is no $XDG_RUNTIME_DIR/bus
+    // socket for the probe (or GDBus) to fall back to.
+    private static async Task<string> RunWithoutSessionBusAsync(params string[] arguments)
+    {
         var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host ? host : "dotnet")
         {
             RedirectStandardOutput = true,
@@ -87,8 +105,8 @@ public sealed class SecretServiceStoreTests
             UseShellExecute = false,
         };
         start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "SessionProcess", "Bijecta.CliAuth.SessionProcess.dll"));
-        start.ArgumentList.Add("probe");
-        Assert.True(start.Environment.Remove("DBUS_SESSION_BUS_ADDRESS"));
+        foreach (var argument in arguments) { start.ArgumentList.Add(argument); }
+        start.Environment.Remove("DBUS_SESSION_BUS_ADDRESS");
         using var runtimeDirectory = new TemporaryDirectory(DirectoryPrefix);
         Directory.CreateDirectory(runtimeDirectory.Path);
         start.Environment["XDG_RUNTIME_DIR"] = runtimeDirectory.Path;
@@ -102,7 +120,7 @@ public sealed class SecretServiceStoreTests
             await process.WaitForExitAsync(deadline.Token);
             Assert.Equal("", await errors);
             Assert.Equal(0, process.ExitCode);
-            Assert.Equal(nameof(ProtectedStoreAvailability.NoSession), (await output).Trim());
+            return (await output).Trim();
         }
         finally
         {
