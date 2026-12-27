@@ -350,6 +350,102 @@ public sealed class KeychainStoreTests
     }
 
     [Fact]
+    public async Task DuplicateItemUpdateGetsTheFullKey()
+    {
+        var fake = new FakeKeychain();
+        var keyId = Guid.NewGuid();
+        byte[]? added = null;
+        var protector = new KeychainKeyProtector(new FakeTimeProvider(), fake.Operations with
+        {
+            Add = (_, _, _, data) =>
+            {
+                added = data;
+                return ErrSecDuplicateItem;
+            },
+        });
+        fake.Items[(Service, keyId.ToString("N"))] = [9, 9, 9];
+
+        await protector.SaveAsync(keyId, SyntheticKey(), Ct);
+
+        Assert.Equal(SyntheticKey(), fake.Items[(Service, keyId.ToString("N"))]);
+        Assert.NotNull(added);
+        AssertGetsCleared(added);
+        AssertGetsCleared(Assert.Single(fake.Updated).Data);
+    }
+
+    // The save is abandoned while the lock check is still running; the caller then clears its own array.
+    [Fact]
+    public async Task LateSaveUsesItsOwnCopy()
+    {
+        var time = new ArmedTimeProvider();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var added = new TaskCompletionSource<(byte[] Array, byte[] Seen)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var key = SyntheticKey();
+        try
+        {
+            var protector = new KeychainKeyProtector(time, new FakeKeychain().Operations with
+            {
+                DefaultStatus = (out uint s) =>
+                {
+                    release.Task.Wait(Wait);
+                    s = 1;
+                    return 0;
+                },
+                Add = (_, _, _, data) =>
+                {
+                    added.TrySetResult((data, data.ToArray()));
+                    return 0;
+                },
+            });
+            var saving = protector.SaveAsync(Guid.NewGuid(), key, Ct).AsTask();
+            await time.Armed.WaitAsync(Wait, Ct);
+
+            time.Advance(TimeSpan.FromSeconds(11));
+            await Assert.ThrowsAsync<CliAuthException>(() => saving.WaitAsync(Wait, Ct));
+            Array.Clear(key);
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        var (array, seen) = await added.Task.WaitAsync(Wait, Ct);
+        Assert.Equal(SyntheticKey(), seen);
+        AssertGetsCleared(array);
+    }
+
+    [Fact]
+    public async Task LateLoadedKeyIsCleared()
+    {
+        var time = new ArmedTimeProvider();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loaded = SyntheticKey();
+        try
+        {
+            var protector = new KeychainKeyProtector(time, new FakeKeychain().Operations with
+            {
+                Read = (string _, string _, out byte[]? data) =>
+                {
+                    release.Task.Wait(Wait);
+                    data = loaded;
+                    return 0;
+                },
+            });
+            var loading = protector.LoadAsync(Guid.NewGuid(), Ct).AsTask();
+            await time.Armed.WaitAsync(Wait, Ct);
+
+            time.Advance(TimeSpan.FromSeconds(61));
+            await Assert.ThrowsAsync<CliAuthException>(() => loading.WaitAsync(Wait, Ct));
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        AssertGetsCleared(loaded);
+    }
+
+    [Fact]
     public async Task SaveFailuresAreStorageUnavailable()
     {
         var keyId = Guid.NewGuid();

@@ -17,6 +17,10 @@ internal static class KeyringTestHelpers
 
     internal static byte[] SyntheticKey() => [.. Enumerable.Range(1, 32).Select(i => (byte)i)];
 
+    // A key is cleared when its native call ends, on that call's thread.
+    internal static void AssertGetsCleared(byte[] key) =>
+        Assert.True(SpinWait.SpinUntil(() => key.All(value => value == 0), TimeSpan.FromSeconds(10)));
+
     // The key id named by a store directory's store.json.
     internal static async Task<Guid> ReadKeyIdAsync(string directory)
     {

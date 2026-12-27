@@ -1,5 +1,4 @@
 using System.Runtime.Versioning;
-using System.Security.Cryptography;
 using Bijecta.CliAuth.Core;
 using Bijecta.CliAuth.Storage.Internal;
 
@@ -70,7 +69,7 @@ internal sealed class SecretServiceKeyProtector : IStoreKeyProtector
     {
         ct.ThrowIfCancellationRequested();
         var account = Account(keyId);
-        return await KeyringCall.RunAsync(token => Read(account, token), KeyringCall.DefaultDeadline, _time, ct)
+        return await KeyringCall.LoadKeyAsync(token => Read(account, token), KeyringCall.DefaultDeadline, _time, ct)
             .ConfigureAwait(false);
     }
 
@@ -79,11 +78,9 @@ internal sealed class SecretServiceKeyProtector : IStoreKeyProtector
         ArgumentNullException.ThrowIfNull(key);
         ct.ThrowIfCancellationRequested();
         var account = Account(keyId);
-        var status = await KeyringCall.RunAsync(token =>
-        {
-            if (!Usable(token)) { return SecretStatus.Failed; }
-            return WithCopy(key, data => _secrets.Store(Service, account, Label, data, token));
-        }, KeyringCall.DefaultDeadline, _time, ct).ConfigureAwait(false);
+        var status = await KeyringCall.UseKeyAsync(key,
+            (data, token) => Usable(token) ? _secrets.Store(Service, account, Label, data, token) : SecretStatus.Failed,
+            KeyringCall.DefaultDeadline, _time, ct).ConfigureAwait(false);
         if (status != SecretStatus.Success) { throw new CliAuthException(AuthErrorCode.StorageUnavailable); }
     }
 
@@ -107,35 +104,15 @@ internal sealed class SecretServiceKeyProtector : IStoreKeyProtector
     private bool Usable(CancellationToken token) =>
         _secrets.DefaultCollection(token) == DefaultCollectionState.Unlocked;
 
-    // Runs inside KeyringCall. The native call gets this call's own copy of the caller's key, cleared afterwards even
-    // when the call has been abandoned at its deadline.
-    private static SecretStatus WithCopy(byte[] key, Func<byte[], SecretStatus> call)
-    {
-        var data = key.ToArray();
-        try
-        {
-            return call(data);
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(data);
-        }
-    }
-
-    // Runs inside KeyringCall. A key read after the call was abandoned is cleared instead of left to the GC.
+    // Runs inside KeyringCall, which clears any bytes returned without Found.
     private KeyLookup Read(string account, CancellationToken token)
     {
         if (!Usable(token)) { return new KeyLookup(KeyLookupStatus.Unavailable, null); }
         var status = _secrets.Lookup(Service, account, token, out var data);
-        if (status == SecretStatus.NotFound)
+        if (status == SecretStatus.NotFound) { return new KeyLookup(KeyLookupStatus.NotFound, data); }
+        if (status != SecretStatus.Success || data is null)
         {
-            if (data is not null) { CryptographicOperations.ZeroMemory(data); }
-            return new KeyLookup(KeyLookupStatus.NotFound, null);
-        }
-        if (status != SecretStatus.Success || data is null || token.IsCancellationRequested)
-        {
-            if (data is not null) { CryptographicOperations.ZeroMemory(data); }
-            return new KeyLookup(KeyLookupStatus.Unavailable, null);
+            return new KeyLookup(KeyLookupStatus.Unavailable, data);
         }
         return new KeyLookup(KeyLookupStatus.Found, data);
     }

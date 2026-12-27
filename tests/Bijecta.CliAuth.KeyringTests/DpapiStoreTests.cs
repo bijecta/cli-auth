@@ -241,6 +241,73 @@ public sealed class DpapiStoreTests
         }
     }
 
+    // The save is abandoned while DPAPI is still running; the caller then clears its own array.
+    [Fact]
+    public async Task LateSaveUsesItsOwnCopy()
+    {
+        using var directory = new TemporaryDirectory(DirectoryPrefix);
+        var time = new ArmedTimeProvider();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var protectedInput = new TaskCompletionSource<(byte[] Array, byte[] Seen)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var key = SyntheticKey();
+        try
+        {
+            var protector = new DpapiKeyProtector(directory.Path, null, time, (byte[] input, out int error) =>
+            {
+                release.Task.Wait(Wait);
+                protectedInput.TrySetResult((input, input.ToArray()));
+                return FakeProtect(input, out error);
+            }, FakeUnprotect);
+            var saving = protector.SaveAsync(Guid.NewGuid(), key, Ct).AsTask();
+            await time.Armed.WaitAsync(Wait, Ct);
+
+            time.Advance(TimeSpan.FromSeconds(11));
+            await Assert.ThrowsAsync<CliAuthException>(() => saving.WaitAsync(Wait, Ct));
+            Array.Clear(key);
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        var (array, seen) = await protectedInput.Task.WaitAsync(Wait, Ct);
+        Assert.Equal(SyntheticKey(), seen);
+        AssertGetsCleared(array);
+        Assert.False(File.Exists(Path.Combine(directory.Path, KeyFileName)));
+    }
+
+    [Fact]
+    public async Task LateLoadedKeyIsCleared()
+    {
+        using var directory = new TemporaryDirectory(DirectoryPrefix);
+        var keyId = Guid.NewGuid();
+        await NewProtector(directory.Path).SaveAsync(keyId, SyntheticKey(), Ct);
+
+        var time = new ArmedTimeProvider();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loaded = SyntheticKey();
+        try
+        {
+            var protector = new DpapiKeyProtector(directory.Path, null, time, FakeProtect, (byte[] _, out int error) =>
+            {
+                release.Task.Wait(Wait);
+                error = 0;
+                return loaded;
+            });
+            var loading = protector.LoadAsync(keyId, Ct).AsTask();
+            await time.Armed.WaitAsync(Wait, Ct);
+
+            time.Advance(TimeSpan.FromSeconds(11));
+            await Assert.ThrowsAsync<CliAuthException>(() => loading.WaitAsync(Wait, Ct));
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        AssertGetsCleared(loaded);
+    }
+
     [Fact]
     public async Task StuckProbeIsRefusedAfterTheDefaultDeadline()
     {
