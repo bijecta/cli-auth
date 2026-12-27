@@ -51,6 +51,13 @@ public sealed class KeyringCallTests
         var invoked = false;
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             KeyringCall.RunAsync(_ => invoked = true, KeyringCall.DefaultDeadline, time, caller.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => KeyringCall.LoadKeyAsync(_ =>
+        {
+            invoked = true;
+            return default;
+        }, KeyringCall.DefaultDeadline, time, caller.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            KeyringCall.UseKeyAsync(Sevens(), (_, _) => invoked = true, KeyringCall.DefaultDeadline, time, caller.Token));
         Assert.False(invoked);
     }
 
@@ -88,7 +95,161 @@ public sealed class KeyringCallTests
         var invoked = false;
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
             KeyringCall.RunAsync(_ => invoked = true, TimeSpan.FromSeconds(seconds), new FakeTimeProvider(), Ct));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => KeyringCall.LoadKeyAsync(_ =>
+        {
+            invoked = true;
+            return default;
+        }, TimeSpan.FromSeconds(seconds), new FakeTimeProvider(), Ct));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => KeyringCall.UseKeyAsync(Sevens(),
+            (_, _) => invoked = true, TimeSpan.FromSeconds(seconds), new FakeTimeProvider(), Ct));
         Assert.False(invoked);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LateKeyIsCleared(bool cancelled)
+    {
+        var time = new FakeTimeProvider();
+        using var caller = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var key = Sevens();
+        try
+        {
+            var loading = KeyringCall.LoadKeyAsync(_ =>
+            {
+                release.Task.Wait(Wait);
+                return new KeyLookup(KeyLookupStatus.Found, key);
+            }, KeyringCall.DefaultDeadline, time, caller.Token);
+
+            if (cancelled)
+            {
+                await caller.CancelAsync();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => loading.WaitAsync(Wait, Ct));
+            }
+            else
+            {
+                time.Advance(KeyringCall.DefaultDeadline + TimeSpan.FromSeconds(1));
+                var error = await Assert.ThrowsAsync<CliAuthException>(() => loading.WaitAsync(Wait, Ct));
+                Assert.Equal(AuthErrorCode.StorageUnavailable, error.ErrorCode);
+            }
+            Assert.Equal(Sevens(), key);
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+        Assert.True(SpinWait.SpinUntil(() => IsCleared(key), Wait));
+    }
+
+    [Fact]
+    public async Task DeliveredKeyIsNotCleared()
+    {
+        var key = Sevens();
+        CancellationToken callToken = default;
+        var lookup = await KeyringCall.LoadKeyAsync(token =>
+        {
+            callToken = token;
+            return new KeyLookup(KeyLookupStatus.Found, key);
+        }, KeyringCall.DefaultDeadline, new FakeTimeProvider(), Ct).WaitAsync(Wait, Ct);
+
+        Assert.Same(key, lookup.Key);
+        // The call's token source is disposed by its continuation, so this shows the continuations have run.
+        Assert.True(SpinWait.SpinUntil(() => IsDisposed(callToken), Wait));
+        Assert.Equal(Sevens(), key);
+    }
+
+    [Fact]
+    public async Task UnusableLookupReturnsNoBytes()
+    {
+        foreach (var status in new[] { KeyLookupStatus.NotFound, KeyLookupStatus.Unavailable })
+        {
+            var bytes = Sevens();
+            var lookup = await KeyringCall.LoadKeyAsync(_ => new KeyLookup(status, bytes), KeyringCall.DefaultDeadline,
+                new FakeTimeProvider(), Ct).WaitAsync(Wait, Ct);
+            Assert.Equal(status, lookup.Status);
+            Assert.Null(lookup.Key);
+            Assert.True(IsCleared(bytes));
+        }
+
+        byte[] malformed = [1, 2, 3, 4, 5];
+        var found = await KeyringCall.LoadKeyAsync(_ => new KeyLookup(KeyLookupStatus.Found, malformed),
+            KeyringCall.DefaultDeadline, new FakeTimeProvider(), Ct).WaitAsync(Wait, Ct);
+        Assert.Same(malformed, found.Key);
+        Assert.Equal(new byte[] { 1, 2, 3, 4, 5 }, malformed);
+    }
+
+    [Fact]
+    public async Task SaveUsesItsOwnCopy()
+    {
+        var time = new FakeTimeProvider();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var used = new TaskCompletionSource<(byte[] Array, byte[] Seen)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var key = Sevens();
+        try
+        {
+            var saving = KeyringCall.UseKeyAsync(key, (bytes, _) =>
+            {
+                release.Task.Wait(Wait);
+                used.TrySetResult((bytes, bytes.ToArray()));
+                return 0;
+            }, KeyringCall.DefaultDeadline, time, Ct);
+
+            time.Advance(KeyringCall.DefaultDeadline + TimeSpan.FromSeconds(1));
+            await Assert.ThrowsAsync<CliAuthException>(() => saving.WaitAsync(Wait, Ct));
+            Array.Clear(key);
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        var (array, seen) = await used.Task.WaitAsync(Wait, Ct);
+        Assert.Equal(Sevens(), seen);
+        Assert.NotSame(key, array);
+        Assert.True(SpinWait.SpinUntil(() => IsCleared(array), Wait));
+    }
+
+    [Fact]
+    public async Task SaveCopyIsClearedWhenTheCallThrows()
+    {
+        byte[]? used = null;
+        var error = await Assert.ThrowsAsync<CliAuthException>(() => KeyringCall.UseKeyAsync<int>(Sevens(), (bytes, _) =>
+        {
+            used = bytes;
+            throw new InvalidOperationException();
+        }, KeyringCall.DefaultDeadline, new FakeTimeProvider(), Ct).WaitAsync(Wait, Ct));
+
+        Assert.Equal(AuthErrorCode.StorageUnavailable, error.ErrorCode);
+        Assert.Null(error.InnerException);
+        Assert.NotNull(used);
+        Assert.True(IsCleared(used));
+    }
+
+    [Fact]
+    public async Task CompletedSaveLeavesTheCallersKeyAlone()
+    {
+        var key = Sevens();
+        Assert.Equal(7, await KeyringCall.UseKeyAsync(key, (bytes, _) => (int)bytes[0], KeyringCall.DefaultDeadline,
+            new FakeTimeProvider(), Ct).WaitAsync(Wait, Ct));
+        Assert.Equal(Sevens(), key);
+    }
+
+    private static byte[] Sevens() => [.. Enumerable.Repeat((byte)7, 32)];
+
+    private static bool IsCleared(byte[] bytes) => bytes.All(value => value == 0);
+
+    private static bool IsDisposed(CancellationToken token)
+    {
+        try
+        {
+            _ = token.WaitHandle;
+            return false;
+        }
+        catch (ObjectDisposedException)
+        {
+            return true;
+        }
     }
 
     // Blocks a pool thread like a stuck native call, but never longer than the test's own wait.
