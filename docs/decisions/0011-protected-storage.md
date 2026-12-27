@@ -153,6 +153,12 @@ unavailable. A stuck keyring therefore fails with `StorageUnavailable` instead o
 indefinitely and leaving other processes with `SessionBusy`. The resolved key is cached per store
 instance, so most operations make no keyring call.
 
+`KeyringCall` owns the Store key's bytes. A loaded key that the caller never receives, because of a deadline,
+cancellation or failure, is cleared when its call ends. A save works on its own copy, made before the call is
+queued and cleared when the call ends, so the caller can clear its own array as soon as the save completes or
+fails. Clearing shortens how long key bytes stay in memory and is not a guarantee: the runtime may have copied
+them, and on macOS the system also holds a copy that the library releases but cannot clear.
+
 ### Errors
 
 No new `AuthErrorCode`. A missing or refused keyring is `StorageUnavailable`; an undecryptable record is

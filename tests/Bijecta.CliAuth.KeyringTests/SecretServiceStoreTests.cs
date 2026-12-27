@@ -408,6 +408,78 @@ public sealed class SecretServiceStoreTests
         }
     }
 
+    // The save is abandoned while the collection check is still running; the caller then clears its own array.
+    [Fact]
+    public async Task LateSaveUsesItsOwnCopy()
+    {
+        var time = new ArmedTimeProvider();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stored = new TaskCompletionSource<(byte[] Array, byte[] Seen)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var key = SyntheticKey();
+        try
+        {
+            var protector = new SecretServiceKeyProtector(time, new FakeSecretService().Operations with
+            {
+                // Ignores its token, so the call is still here after the deadline.
+                DefaultCollection = _ =>
+                {
+                    release.Task.Wait(Wait);
+                    return DefaultCollectionState.Unlocked;
+                },
+                Store = (_, _, _, data, _) =>
+                {
+                    stored.TrySetResult((data, data.ToArray()));
+                    return SecretStatus.Success;
+                },
+            });
+            var saving = protector.SaveAsync(Guid.NewGuid(), key, Ct).AsTask();
+            await time.Armed.WaitAsync(Wait, Ct);
+
+            time.Advance(TimeSpan.FromSeconds(11));
+            await Assert.ThrowsAsync<CliAuthException>(() => saving.WaitAsync(Wait, Ct));
+            Array.Clear(key);
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        var (array, seen) = await stored.Task.WaitAsync(Wait, Ct);
+        Assert.Equal(SyntheticKey(), seen);
+        AssertGetsCleared(array);
+    }
+
+    [Fact]
+    public async Task LateLoadedKeyIsCleared()
+    {
+        var time = new ArmedTimeProvider();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loaded = SyntheticKey();
+        try
+        {
+            var protector = new SecretServiceKeyProtector(time, new FakeSecretService().Operations with
+            {
+                Lookup = (string _, string _, CancellationToken _, out byte[]? key) =>
+                {
+                    release.Task.Wait(Wait);
+                    key = loaded;
+                    return SecretStatus.Success;
+                },
+            });
+            var loading = protector.LoadAsync(Guid.NewGuid(), Ct).AsTask();
+            await time.Armed.WaitAsync(Wait, Ct);
+
+            time.Advance(TimeSpan.FromSeconds(11));
+            await Assert.ThrowsAsync<CliAuthException>(() => loading.WaitAsync(Wait, Ct));
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        AssertGetsCleared(loaded);
+    }
+
     [Fact]
     public async Task StoreFailuresAreStorageUnavailable()
     {

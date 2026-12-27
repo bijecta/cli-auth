@@ -15,7 +15,8 @@ Contents (namespace `Bijecta.CliAuth.Storage.Internal`):
   opaque record files, shared by plaintext and protected stores.
 - `Protected/` (ADR 0011 protected storage):
   - `ProtectedRecordCodec`: the AES-256-GCM record format and its associated data.
-  - `KeyringCall`: runs a native keyring call off the caller's thread under its deadline.
+  - `KeyringCall`: runs a native keyring call off the caller's thread under its deadline, and copies and clears
+    the Store key.
   - `IStoreKeyProtector`: the platform contract that loads, saves, and deletes a store's key.
   - `StoreKeyManager`: `store.json` and the rules for when a key is created or replaced.
   - `ProtectedFileStore`: the platform-neutral encrypted store the public platform stores wrap.
