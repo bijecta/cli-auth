@@ -52,7 +52,16 @@ HTTP and DI layer, then the first preview.
   macOS with `net11.0`: the full solution's tests pass, the build has no warnings, and AOT
   analysis is clean. CI covers `net10.0`, the other operating systems, their real key
   protectors, and Keycloak.
-- **Next action:** `Bijecta.CliAuth.Storage.Protected` (milestone 6).
+- Done (milestone 6): the protected selection package. `ProtectedTokenStore` in
+  `Bijecta.CliAuth.Storage.Protected` returns the current OS's protected Store and its probe,
+  and both samples use it
+  ([ADR 0011](decisions/0011-protected-storage.md), "Platform selection package"). Verified on
+  macOS with `net11.0`: the full solution's tests pass with the real login keychain, the build
+  has no warnings, AOT analysis of the new package is clean, and the sample's `probe` reports
+  `Available`. CI covers `net10.0`, the other operating systems, their real key protectors,
+  and Keycloak.
+- **Next action:** packaging (milestone 6), starting with its own design: package metadata,
+  license, security policy, exact versions between packages, and a clean consumer project.
 
 ## Rules for every milestone
 
@@ -425,16 +434,10 @@ Packaging on its own branch, after milestones 3–5. In this order:
   errors name the option, and a Host with one Profile can leave out its name.
 - Key protector rules. Done: deadlines, key copies, and the clearing of late keys are
   written once, behind the key protector interface.
-- A protected selection package, `Bijecta.CliAuth.Storage.Protected` (decided
-  2026-12-13): it references the three platform stores and offers
-  `ProtectedTokenStore.ForCurrentPlatform(dir)` and a probe for the current OS, so
-  protected storage is a one-line choice (`UseTokenStore(...)` in DI, or the
-  `CliAuthenticator` constructor). It depends on Core only, with no Extensions
-  dependency. On an OS with no protected store the probe returns `ServiceMissing` and
-  the factory throws `StorageUnavailable`. The library still never picks a store on its
-  own, and there is no plaintext fallback: a headless Linux user over SSH names plaintext
-  explicitly. A macOS-only host can still reference `Storage.MacOS` alone. Record it as
-  a "Platform selection package" section in [ADR 0011](decisions/0011-protected-storage.md).
+- Protected selection package. Done: `Bijecta.CliAuth.Storage.Protected` references the
+  three platform Stores, and `ProtectedTokenStore` offers the current OS's Store and probe in
+  one call. A macOS-only Host can still reference `Storage.MacOS` alone
+  ([ADR 0011](decisions/0011-protected-storage.md), "Platform selection package").
 - Package metadata, license, security policy, and dependency review. Extensions must
   require exactly the same Core version.
 - Pack and smoke-test the packages from a clean consumer project (including an AOT

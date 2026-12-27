@@ -13,7 +13,8 @@ API (see "Sessions, storage, and HTTP").
 ## Package boundaries
 
 Arrows show project dependencies. Each integration depends on Core; platform
-storage packages do not depend on one another.
+storage packages do not depend on one another. The selection package,
+`Storage.Protected`, also depends on the three of them.
 
 ```mermaid
 flowchart BT
@@ -22,6 +23,10 @@ flowchart BT
     Linux[Storage.Linux] --> Core
     Windows[Storage.Windows] --> Core
     Extensions[CliAuth.Extensions] --> Core
+    Protected[Storage.Protected] --> Core
+    Protected --> MacOS
+    Protected --> Linux
+    Protected --> Windows
 ```
 
 | Package | Responsibility |
@@ -31,6 +36,7 @@ flowchart BT
 | `Bijecta.CliAuth.Storage.MacOS` | Protected store (`KeychainTokenStore`): encrypted records, key in the login keychain |
 | `Bijecta.CliAuth.Storage.Linux` | Protected store (`SecretServiceTokenStore`): encrypted records, key in the Secret Service through libsecret |
 | `Bijecta.CliAuth.Storage.Windows` | Protected store (`DpapiTokenStore`): encrypted records, key in `store.key` protected with DPAPI |
+| `Bijecta.CliAuth.Storage.Protected` | Selection package (`ProtectedTokenStore`): returns the current OS's protected store and probe when the host asks |
 | `Bijecta.CliAuth.Extensions` | Optional DI registration and authenticated HTTP integration |
 
 The plaintext store is selected deliberately: the host requires
@@ -58,11 +64,13 @@ without reading each other's records. Each store has a static availability probe
 limits, and recovery.
 
 The host CLI explicitly selects a store; protected storage is recommended, and there
-is no plaintext fallback when it is unavailable. Core and Extensions neither reference
-nor automatically select platform storage packages. A macOS-only
-consumer can reference Storage.MacOS without bringing in the other backends.
+is no plaintext fallback when it is unavailable. A host that ships for several OSes can
+call `ProtectedTokenStore.ForCurrentPlatform`, which returns the platform package's own
+store. Core and Extensions neither reference nor automatically select platform storage
+packages. A macOS-only consumer can reference Storage.MacOS without bringing in the
+other backends.
 
-`src/Shared.Storage` contains internal source compiled into each storage assembly.
+`src/Shared.Storage` contains internal source compiled into each store's assembly.
 It is not another public package. It holds the file machinery shared by every store
 (location checks, leases, Windows publication, staged writes, orphan cleanup, and the
 session serializer) and the protected core (`ProtectedRecordCodec`, `KeyringCall`,

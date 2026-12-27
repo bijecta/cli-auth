@@ -1,8 +1,6 @@
 using Bijecta.CliAuth.Core;
 using Bijecta.CliAuth.Extensions;
-using Bijecta.CliAuth.Storage.Linux;
-using Bijecta.CliAuth.Storage.MacOS;
-using Bijecta.CliAuth.Storage.Windows;
+using Bijecta.CliAuth.Storage.Protected;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Bijecta.CliAuth.Example.Cli.Commands;
@@ -35,17 +33,9 @@ internal static class Setup
                 }
             })
             .RequirePersistence(PersistenceMode.Protected)
-            .UseTokenStore(ProtectedStore(storageDirectory)));
+            .UseTokenStore(ProtectedTokenStore.ForCurrentPlatform(storageDirectory)));
         services.AddHttpClient(ApiClient, client => client.BaseAddress = api)
             .AddCliAuthHandler(api);
         return services.BuildServiceProvider();
-    }
-
-    static ITokenStore ProtectedStore(string directory)
-    {
-        if (OperatingSystem.IsWindows()) { return new DpapiTokenStore(directory); }
-        if (OperatingSystem.IsMacOS()) { return new KeychainTokenStore(directory); }
-        if (OperatingSystem.IsLinux()) { return new SecretServiceTokenStore(directory); }
-        throw new CliAuthException(AuthErrorCode.InvalidConfiguration);
     }
 }

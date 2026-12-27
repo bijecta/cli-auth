@@ -19,9 +19,11 @@ what is done and what comes next.**
 | Bijecta.CliAuth.Storage.MacOS | `KeychainTokenStore`: protected `ITokenStore` with encrypted records and the key in the login keychain |
 | Bijecta.CliAuth.Storage.Linux | `SecretServiceTokenStore`: protected `ITokenStore` with encrypted records and the key in the Secret Service (libsecret) |
 | Bijecta.CliAuth.Storage.Windows | `DpapiTokenStore`: protected `ITokenStore` with encrypted records and the key protected with DPAPI |
+| Bijecta.CliAuth.Storage.Protected | `ProtectedTokenStore`: the protected store and probe for the current OS, in one explicit call |
 | Bijecta.CliAuth.Extensions | Optional HTTP and DI integration |
 
-Each storage package references Core only; Core and Extensions do not select or
+Each storage package references Core only, except `Storage.Protected`, which also
+references the three platform packages. Core and Extensions do not select or
 reference platform storage packages. The host CLI explicitly chooses a store or
 provides a conforming custom one; protected storage is recommended, and there is no
 plaintext fallback. See [protected

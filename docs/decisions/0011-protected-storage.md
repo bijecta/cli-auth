@@ -46,8 +46,8 @@ Each is a public sealed class implementing `ITokenStore` and `ISessionLockProvid
 `PersistenceMode.Protected` without I/O, and takes an absolute storage directory like `FileTokenStore`.
 Each is marked `[SupportedOSPlatform]` for its OS, so the platform analyzer flags misuse at build time;
 constructing one on another OS throws `CliAuthException(StorageUnavailable)`. Selection stays explicit and
-two-sided (ADR 0008): the host requires `Protected` and passes one of these stores. Nothing selects a
-backend by OS, and there is no fallback to plaintext.
+two-sided (ADR 0008): the host requires `Protected` and passes one of these stores. A backend is selected
+by OS only when the host calls the selection package (below), and there is no fallback to plaintext.
 
 Each store also has a static availability probe, `ProbeAsync(CancellationToken)`, returning Core's new
 `ProtectedStoreAvailability` enum (`Available`, `ServiceMissing` for a missing library or Secret Service,
@@ -58,6 +58,29 @@ decide up front and tell the user what to do, such as "no keyring on this machin
 `--storage plaintext` to store tokens unencrypted". Choosing plaintext after a failed probe is the host's
 explicit decision, not a library fallback. The enum lives in Core because it is provider- and
 platform-neutral and the three packages share it.
+
+### Platform selection package
+
+`Bijecta.CliAuth.Storage.Protected` lets a host that ships for several OSes choose protected storage in one
+line, with or without dependency injection. It has one public static class:
+
+- `ProtectedTokenStore.ForCurrentPlatform(storageDirectory)` returns the current OS's platform store as an
+  `ITokenStore`, which also provides the session locks. Files, keys, locks, deadlines and error codes are
+  that store's, so a host that moves to this call keeps its sessions when the directory stays the same.
+  Like the constructors it does no I/O.
+- `ProtectedTokenStore.ProbeAsync(CancellationToken)` is the current OS's store probe.
+
+On an OS without a protected store the factory throws `CliAuthException(StorageUnavailable)`, before it
+looks at the directory, and the probe returns `ServiceMissing`. The package never falls back to plaintext,
+and nothing in the library calls it: the host does.
+
+It references Core and the three platform packages, and nothing else. A host that runs on one OS can still
+reference that platform package alone. The OS checks stand directly around each platform type, which the
+platform analyzer needs and which lets a Native AOT publish drop the other two stores.
+
+It is a factory that returns the platform store, not a wrapping store class, which would repeat every
+store member for little gain. It is not part of Extensions, where hosts that use only Core would need the
+dependency injection package and every Extensions user would get all three platform packages.
 
 ### Shared code
 

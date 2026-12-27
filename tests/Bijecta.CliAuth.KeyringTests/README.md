@@ -5,12 +5,17 @@ They carry `[Trait("Category", "Keyring")]` and call `KeyringTestSupport.Require
 with the store's probe result: an unavailable keyring skips the test locally, and fails it when
 `CLIAUTH_REQUIRE_KEYRING=1`, which CI sets after preparing a keyring on each OS.
 
-This project references all three platform packages and gets `InternalsVisibleTo` from each, so the shared
-internal types compiled into every assembly are ambiguous here. Name only public types, or internals declared
-in a single platform assembly. The conformance suite is linked from `../Shared.Conformance`, with a subclass per
-store. `KeyringTestSupportTests` tests the support code itself, and `KeyringTestHelpers.cs` holds the helpers the
+This project references the three platform packages and the selection package
+(`Bijecta.CliAuth.Storage.Protected`) and gets `InternalsVisibleTo` from each. The shared
+internal types compiled into every platform assembly are ambiguous here. Name only public
+types, or internals declared in a single assembly. The conformance suite is linked from
+`../Shared.Conformance`, with a subclass per store. `KeyringTestSupportTests` tests the support code itself, and `KeyringTestHelpers.cs` holds the helpers the
 three per-OS files share (synthetic sessions and keys, a timer-armed fake clock, temporary directories).
 
+- `ProtectedTokenStoreTests.cs` (every OS): the selection package returns the current OS's store without creating
+  the directory, rejects an invalid directory, has no store or a `ServiceMissing` probe on another OS (through an
+  internal seam), and its probe matches the platform's and observes cancellation.
+  `ReadsASessionThePlatformStoreWrote` needs the real keyring: the platform store writes, the selected store reads.
 - `DpapiStoreTests.cs` (Windows): the conformance suite, the probe, `KeyFileHoldsNoRawKey`,
   `ForeignOrDamagedKeyFileIsNotFoundAndLoginRecovers` (a damaged blob and a foreign master-key GUID read as not
   found), and the invalid-directory check run against real DPAPI on Windows and skip elsewhere;
