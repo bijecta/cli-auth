@@ -65,10 +65,11 @@ HTTP and DI layer, then the first preview.
   ([ADR 0007](decisions/0007-logout-deletes-session-records.md), "Revocation at the provider").
   Both sample CLIs take `logout --revoke`. Verified on macOS with `net11.0`: the full solution's
   tests pass, the build has no warnings, AOT analysis of the libraries is clean, the
-  AOT-published sample passes its smoke test, and the Duende scenarios pass. Hosted CI has not
-  run with this change yet: it covers `net10.0`, the other operating systems, Keycloak, and
-  the example CLI's smoke test. Auth0 and Entra ID run in the providers workflow. The
-  "Revocation" column of the [compatibility table](providers/README.md) waits for hosted runs.
+  AOT-published sample passes its smoke test, and the Duende scenarios pass. Hosted CI
+  covers `net10.0`, the other operating systems, the example CLI's smoke test, and a revoked
+  refresh token being rejected by Keycloak and Duende. Auth0 and Entra ID run in the providers
+  workflow after the merge; Auth0's "Revocation" cell in the
+  [compatibility table](providers/README.md) waits for that run.
 - **Next action:** packaging (milestone 6).
 
 ## Rules for every milestone

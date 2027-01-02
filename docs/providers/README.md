@@ -12,8 +12,8 @@ section 5).
 
 | Provider | Browser PKCE | Device | Refresh | Rotation | Revocation | MFA request | Guide |
 |---|---|---|---|---|---|---|---|
-| Keycloak | ✅ | ✅ | ✅ | Strict ✅ | not tested | `acr` ✅ | [Keycloak](keycloak.md) |
-| Duende IdentityServer | ✅ | ✅ | ✅ | Strict ✅ | not tested | not tested | [Duende](duende.md) |
+| Keycloak | ✅ | ✅ | ✅ | Strict ✅ | ✅ | `acr` ✅ | [Keycloak](keycloak.md) |
+| Duende IdentityServer | ✅ | ✅ | ✅ | Strict ✅ | ✅ | not tested | [Duende](duende.md) |
 | Okta | not tested | not tested | not tested | not tested | not tested | not tested | — |
 | Auth0 | ✅ | ✅ | ✅ | Strict ✅ | not tested | not tested | [Auth0](auth0.md) |
 | Microsoft Entra ID | ✅ | ✅ | ✅ | Rotates ✅ | Not supported | `claims` accepted ⚠️ | [Entra ID](entra.md) |
