@@ -160,6 +160,7 @@ public abstract class ProviderScenarios(BrowserHost host, ITestOutputHelper outp
         // Revoke the token a refreshed Session holds, not only the one from login.
         await auth.RenewAccessTokenAsync(ProfileName, loggedIn.AccessToken!, ct);
         var current = (await store.ReadAsync(key, ct))!;
+        Assert.Equal(loggedIn.Generation + 1, current.Generation);
         var logout = await auth.LogoutAsync(ProfileName, new LogoutOptions(revokeRefreshToken: true), ct);
         Assert.True(logout.LocalSessionRemoved);
         if (!Definition.SupportsRevocation)

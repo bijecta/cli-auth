@@ -70,12 +70,22 @@ logout.Options.Add(revoke);
 logout.SetAction((parse, ct) => Run.Execute(async () =>
 {
     using var services = Services(parse);
-    var result = await Auth(services).LogoutAsync(new LogoutOptions(parse.GetValue(revoke)), ct);
+    LogoutResult result;
+    try
+    {
+        result = await Auth(services).LogoutAsync(new LogoutOptions(parse.GetValue(revoke)), ct);
+    }
+    catch (OperationCanceledException) when (parse.GetValue(revoke))
+    {
+        // Removal comes first, so a cancelled revocation usually leaves no session to log out again.
+        Console.Error.WriteLine("Warning: the local session may already be removed. The refresh token may still be valid at the provider.");
+        throw;
+    }
     ExampleOutput.Print(new(Action: "logout", Profile: Setup.ProfileName, LocalSessionRemoved: result.LocalSessionRemoved,
         RevocationOutcome: result.RevocationOutcome));
     var warning = result.RevocationOutcome switch
     {
-        RevocationOutcome.Unsupported => "Warning: nothing was revoked at the provider: there was no refresh token, or the provider does not support revocation.",
+        RevocationOutcome.Unsupported => "Warning: nothing was revoked at the provider: there was no refresh token, or the provider does not support revocation. No local session remains, but a refresh token issued earlier may still be valid.",
         RevocationOutcome.Failed => "Warning: the local session was removed, but revoking the refresh token failed. It may still be valid at the provider.",
         _ => null
     };

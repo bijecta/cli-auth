@@ -116,7 +116,7 @@ or an allowed one), and redirects are not followed.
 | Situation | `RevocationOutcome` |
 |---|---|
 | Not asked for | `NotRequested` |
-| Status 200, whatever the body says | `Succeeded` |
+| Status 200, whatever the body says, within the response-size limit | `Succeeded` |
 | No stored Session, or no refresh token in it | `Unsupported` |
 | No `revocation_endpoint` in discovery | `Unsupported` |
 | The provider answers `unsupported_token_type` | `Unsupported` |

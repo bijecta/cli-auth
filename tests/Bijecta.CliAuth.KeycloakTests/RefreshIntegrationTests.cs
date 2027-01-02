@@ -75,6 +75,7 @@ public sealed class RefreshIntegrationTests(KeycloakFixture fixture, ITestOutput
         // Revoke the token a refreshed Session holds, not only the one from login.
         await auth.RenewAccessTokenAsync("work", loggedIn.AccessToken!, ct);
         var current = (await store.ReadAsync(key, ct))!;
+        Assert.Equal(loggedIn.Generation + 1, current.Generation);
         var logout = await auth.LogoutAsync("work", new LogoutOptions(revokeRefreshToken: true), ct);
         Assert.True(logout.LocalSessionRemoved);
         Assert.Equal(RevocationOutcome.Succeeded, logout.RevocationOutcome);

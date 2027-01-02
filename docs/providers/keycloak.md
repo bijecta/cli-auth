@@ -150,8 +150,9 @@ run against the developer fixture with these variables:
 
 - Keep the client public with no secret, and keep the password grant off.
 - Keep the PKCE method at `S256` on the browser client.
-- Logout with revocation ends this login's session for the client, not only the one refresh token (Keycloak
-  26.8.1).
+- Logout with revocation ends the client's whole session at Keycloak, not only the one refresh token. Other logins
+  of the same client from the same browser session end too, and if no other client uses that session, so does the
+  browser session itself (read from the source of Keycloak 26.8.1, not tested).
 - Do not use the fixture's HTTP issuer or generated credentials outside local development.
 
 ## Known limits and troubleshooting

@@ -140,6 +140,16 @@ public sealed class RevocationProtocolTests
     }
 
     [Fact]
+    public async Task AnUnreachableProviderEndsInFailed()
+    {
+        using var f = new BrowserFixture { RevocationEndpoint = Endpoint };
+        f.Override = (_, _) => throw new HttpRequestException("no route");
+        await SeedAsync(f);
+        Assert.Equal(RevocationOutcome.Failed, await LogoutAsync(f));
+        Assert.Equal(0, f.RevokeCalls);
+    }
+
+    [Fact]
     public async Task WithoutTheOptionLogoutMakesNoRequest()
     {
         using var f = new BrowserFixture { RevocationEndpoint = Endpoint };
