@@ -24,7 +24,7 @@ CI-required, disposable Keycloak coverage stays in `Bijecta.CliAuth.KeycloakTest
 
 ## Scenarios
 
-Every provider runs the same five scenarios from `ProviderScenarios`. Each one skips with a stated reason when the
+Every provider runs the same six scenarios from `ProviderScenarios`. Each one skips with a stated reason when the
 provider is not configured, or when its definition declares the capability absent.
 
 | Scenario | Asserts |
@@ -32,6 +32,7 @@ provider is not configured, or when its definition declares the capability absen
 | `BrowserLoginCachesTokenReportsStatusAndLogsOut` | Validated login, cached token, `Available` status, local logout, then `ReauthenticationRequired` |
 | `DeviceLoginCompletesWithoutBrowserLaunchAndCachesToken` | The device code is presented once, the user's verification completes, the token is cached; Core never launches a browser |
 | `ExpiringTokenIsRefreshedSilently` | A refresh token is issued; after moving the clock into the expiry margin, a refresh commits the next generation with the same epoch. *None* keeps the refresh token, *Rotates* and *Strict* change it, and *Strict* rejects reuse with `invalid_grant` |
+| `RevokedRefreshTokenIsRejected` | After a refresh, logout with revocation reports `Succeeded`, and the removed refresh token, put back, gives `invalid_grant`. A provider without a revocation endpoint reports `Unsupported` |
 | `DeniedConsentSavesNoSession` | Denying on the consent client gives `AccessDenied` and no session |
 | `SecondLoginReusesProviderSession` | After local logout, a second login completes from the provider session without credentials and returns the same subject |
 

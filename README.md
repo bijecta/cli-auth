@@ -77,7 +77,9 @@ coordination](docs/usage/authenticator-composition.md), and the
 Browser/device login, local status, token acquisition with silent refresh
 ([ADR 0009](docs/decisions/0009-silent-refresh.md)), and logout work through the public authenticator. See the [browser walkthrough](docs/usage/browser-login.md)
 and [device walkthrough](docs/usage/device-login.md), plus the
-[Keycloak development fixture](samples/keycloak/README.md). Missing selected provider
+[Keycloak development fixture](samples/keycloak/README.md). Logout removes the local
+Session and can also revoke the refresh token at the provider (`logout --revoke` in the
+sample). The browser session there and access tokens already issued may remain. Missing selected provider
 capabilities fail explicitly without switching flows. The sample's `demo` command uses
 memory; its `login`, `status`, `token`, `list`, and `logout` commands persist sessions
 under an explicit `--storage-dir`, in protected storage by default or in plaintext

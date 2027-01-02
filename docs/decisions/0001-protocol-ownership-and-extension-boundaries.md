@@ -55,8 +55,7 @@ Corporate networks need proxies, private certificate authorities, and client
 certificates, and tests need fakes. `CliAuthenticator` takes one optional
 `HttpMessageHandler` (a trailing constructor parameter, so existing calls compile
 unchanged). Core uses it as the innermost transport for discovery, browser and
-device login, and refresh, under its own bounded handler; remote revocation, still
-deferred, will use the same transport.
+device login, refresh, and revocation, under its own bounded handler.
 
 - Core's 30-second per-request deadline, response-size bounds (256 KiB for POST,
   1 MiB for GET), endpoint-origin checks, and no-automatic-redirect policy apply

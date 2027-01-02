@@ -15,8 +15,11 @@ out/bijecta-example call /me                    # {"subject":"example-user"}
 out/bijecta-example call /admin                 # exit 5: Run: bijecta-example login --acr urn:example:mfa
 out/bijecta-example login --acr urn:example:mfa
 out/bijecta-example call /admin                 # {"admin":true}
-out/bijecta-example logout
+out/bijecta-example logout --revoke             # also revokes the refresh token at the provider
 ```
+
+`logout` without `--revoke` only removes the local session. With it, the exit code stays 0 and a warning on stderr says
+when nothing was revoked or the revocation failed.
 
 Other commands: `status`, `list` (both show `acr`, `amr`, and `authenticatedAtUtc` when the session records them), and `token [--print]` (`--print` writes only the token to stdout).
 `--issuer`, `--api`, and `--storage-dir` default to the example API on `127.0.0.1:5099` and `~/.bijecta-example`.

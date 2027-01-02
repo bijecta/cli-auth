@@ -6,7 +6,7 @@ namespace Bijecta.CliAuth.ProviderTests.Harness;
 /// The standard scenarios behind each row of the compatibility table. A provider adds a sealed subclass naming its
 /// <see cref="ProviderDefinition"/> and <see cref="ILoginPage"/>; every scenario then runs, or skips with a stated reason
 /// (provider not configured, or a capability the definition declares absent). Logins go through the public authenticator API; only
-/// the refresh scenario uses internals, to find the stored record.
+/// the refresh and revocation scenarios use internals, to find the stored record.
 /// </summary>
 public abstract class ProviderScenarios(BrowserHost host, ITestOutputHelper output)
 {
@@ -140,6 +140,42 @@ public abstract class ProviderScenarios(BrowserHost host, ITestOutputHelper outp
             Assert.Equal("invalid_grant", error.ProviderErrorCode);
             Assert.Null((await store.ReadAsync(key, ct))!.RefreshToken);
         }
+    }
+
+    [Fact(Timeout = 120_000)]
+    public async Task RevokedRefreshTokenIsRejected()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var settings = ResolveSettings();
+        await using var browser = await ProviderBrowser.CreateAsync(host, LoginPage, settings, ct);
+        var store = new MemoryTokenStore();
+        var profile = CreateProfile(settings, settings.ClientId);
+        var key = KeyFor(profile);
+        var auth = new CliAuthenticator(Wrap(profile), store, PersistenceMode.MemoryOnly, browser: browser);
+        await LoginAsync(auth, new LoginOptions(), browser, ct);
+        var loggedIn = (await store.ReadAsync(key, ct))!;
+        Assert.True(loggedIn.RefreshToken is not null,
+            $"{Definition.Name} issued no refresh token. Check the requested scopes (for example offline_access) and the client's grants.");
+
+        // Revoke the token a refreshed Session holds, not only the one from login.
+        await auth.RenewAccessTokenAsync(ProfileName, loggedIn.AccessToken!, ct);
+        var current = (await store.ReadAsync(key, ct))!;
+        Assert.Equal(loggedIn.Generation + 1, current.Generation);
+        var logout = await auth.LogoutAsync(ProfileName, new LogoutOptions(revokeRefreshToken: true), ct);
+        Assert.True(logout.LocalSessionRemoved);
+        if (!Definition.SupportsRevocation)
+        {
+            Assert.Equal(RevocationOutcome.Unsupported, logout.RevocationOutcome);
+            return;
+        }
+        Assert.Equal(RevocationOutcome.Succeeded, logout.RevocationOutcome);
+
+        // Put the Session back, as a copied file would: the provider no longer accepts its refresh token.
+        await store.WriteAsync(key, current, ct);
+        var error = await Assert.ThrowsAsync<CliAuthException>(
+            () => auth.RenewAccessTokenAsync(ProfileName, current.AccessToken!, ct));
+        Assert.Equal(AuthErrorCode.ReauthenticationRequired, error.ErrorCode);
+        Assert.Equal("invalid_grant", error.ProviderErrorCode);
     }
 
     [Fact(Timeout = 120_000)]

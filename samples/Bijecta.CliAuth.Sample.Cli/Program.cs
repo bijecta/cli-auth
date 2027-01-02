@@ -32,7 +32,7 @@ var storage = new Option<string>("--storage")
 };
 // Any other value is a parse error before a command runs.
 storage.AcceptOnlyFromAmong("protected", "plaintext");
-var proxy = new Option<string>("--proxy") { Description = "Absolute http or https proxy URL for discovery, login, and refresh requests. Omit to connect directly." };
+var proxy = new Option<string>("--proxy") { Description = "Absolute http or https proxy URL for discovery, login, refresh, and revocation requests. Omit to connect directly." };
 var profiles = new Option<string[]>("--profile")
 {
     DefaultValueFactory = _ => ["default"],
@@ -234,16 +234,34 @@ list.SetAction((parse, cancellationToken) => Run(async () =>
     return 0;
 }, cancellationToken));
 
+var revoke = new Option<bool>("--revoke") { Description = "Also ask the provider to revoke the refresh token." };
 var logout = new Command("logout", "Remove one profile's stored session, including a corrupt or newer-version one.");
-Add(logout, storage, storageDir, profiles, issuer, clientId, scopes, port, allowHttp, proxy);
+Add(logout, revoke, storage, storageDir, profiles, issuer, clientId, scopes, port, allowHttp, proxy);
 logout.SetAction((parse, cancellationToken) => Run(async () =>
 {
     var (auth, profile, handler) = Persistent(parse);
     using var _ = handler;
     WarnIfEnvironmentToken();
-    var result = await auth.LogoutAsync(profile, new LogoutOptions(), cancellationToken);
+    LogoutResult result;
+    try
+    {
+        result = await auth.LogoutAsync(profile, new LogoutOptions(parse.GetValue(revoke)), cancellationToken);
+    }
+    catch (OperationCanceledException) when (parse.GetValue(revoke))
+    {
+        // Removal comes first, so a cancelled revocation usually leaves no session to log out again.
+        Console.Error.WriteLine("Warning: the local session may already be removed. The refresh token may still be valid at the provider.");
+        throw;
+    }
     SampleOutput.Print(new(Action: "logout", Profile: profile, LocalSessionRemoved: result.LocalSessionRemoved,
         RevocationOutcome: result.RevocationOutcome));
+    var warning = result.RevocationOutcome switch
+    {
+        RevocationOutcome.Unsupported => "Warning: nothing was revoked at the provider: there was no refresh token, or the provider does not support revocation. No local session remains, but a refresh token issued earlier may still be valid.",
+        RevocationOutcome.Failed => "Warning: the local session was removed, but revoking the refresh token failed. It may still be valid at the provider.",
+        _ => null
+    };
+    if (warning is not null) { Console.Error.WriteLine(warning); }
     return 0;
 }, cancellationToken));
 

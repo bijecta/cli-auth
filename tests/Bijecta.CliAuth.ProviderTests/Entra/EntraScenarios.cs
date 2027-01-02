@@ -16,7 +16,11 @@ public sealed class EntraScenarios(BrowserHost host, ITestOutputHelper output) :
         // ones. Its 1 h ID token expires before the 60-90 min access token, so the refresh scenario uses the
         // early-refresh window.
         RefreshRotation.Rotates, CanDenyConsent: false, ReusesProviderSession: true,
-        DefaultScopes: ["profile", "offline_access"], RefreshAhead: TimeSpan.FromMinutes(30));
+        DefaultScopes: ["profile", "offline_access"], RefreshAhead: TimeSpan.FromMinutes(30))
+    {
+        // Discovery advertises no revocation_endpoint.
+        SupportsRevocation = false
+    };
 
     protected override ProviderDefinition Definition => Provider;
     protected override ILoginPage LoginPage { get; } = new EntraLoginPage();

@@ -5,7 +5,7 @@ project is going and what "done" means for each milestone. Detailed checklists f
 an active milestone live in their own plan file (as [storage-plan.md](storage-plan.md)
 did for storage); architecture choices live in [ADRs](decisions/).
 
-Last updated: 2026-12-27.
+Last updated: 2027-01-02.
 
 This file is the only place that records progress and verification; README and
 ARCHITECTURE describe the project and link here. Terms follow the [glossary](../GLOSSARY.md).
@@ -29,11 +29,11 @@ HTTP and DI layer, then the first preview.
   paused), protected storage, and login ergonomics.
 - Done: milestone 5 (integration layer) is merged. The restore advisory fix, the
   glossary, and a domain review followed (PR #27).
-- Still open: record the results of the providers workflow, which is green on `main`
-  (see the badge in the [README](../README.md)), in
-  [ADR 0010](decisions/0010-provider-compatibility.md) and the compatibility table's
-  "MFA request" cells. The Auth0 audience test is skipped until
-  `CLIAUTH_AUTH0_AUDIENCE` is set in the `providers` environment.
+- Done: the hosted MFA request results are in the
+  [compatibility table](providers/README.md) and
+  [ADR 0010](decisions/0010-provider-compatibility.md).
+- Still open: the Auth0 audience test is skipped until `CLIAUTH_AUTH0_AUDIENCE` is set
+  in the `providers` environment.
 - Done (milestone 6): Profile names ignore case, and tuning a Profile keeps its Session.
 - Done (milestone 6): one settings type for code and configuration, `HostId`, one
   required persistence for the Host, and errors that name the option
@@ -60,8 +60,17 @@ HTTP and DI layer, then the first preview.
   has no warnings, AOT analysis of the new package is clean, and the sample's `probe` reports
   `Available`. CI covers `net10.0`, the other operating systems, their real key protectors,
   and Keycloak.
-- **Next action:** packaging (milestone 6), starting with its own design: package metadata,
-  license, security policy, exact versions between packages, and a clean consumer project.
+- Done (milestone 6): revocation on logout. When the Host asks for it, logout also revokes the
+  refresh token at the provider and reports the outcome
+  ([ADR 0007](decisions/0007-logout-deletes-session-records.md), "Revocation at the provider").
+  Both sample CLIs take `logout --revoke`. Verified on macOS with `net11.0`: the full solution's
+  tests pass, the build has no warnings, AOT analysis of the libraries is clean, the
+  AOT-published sample passes its smoke test, and the Duende scenarios pass. Hosted CI
+  covers `net10.0`, the other operating systems, the example CLI's smoke test, and a revoked
+  refresh token being rejected by Keycloak and Duende. Auth0 and Entra ID run in the providers
+  workflow after the merge; Auth0's "Revocation" cell in the
+  [compatibility table](providers/README.md) waits for that run.
+- **Next action:** packaging (milestone 6).
 
 ## Rules for every milestone
 
@@ -324,7 +333,7 @@ sessions, and scripts.
   [core contracts](usage/core-contracts.md).
 - [x] Custom `HttpClient` and proxy configuration for login and refresh (corporate proxies).
   `CliAuthenticator` takes an optional `HttpMessageHandler` as its innermost
-  transport for discovery, login, and refresh (remote revocation, still deferred, will use it)
+  transport for discovery, login, and refresh (revocation, added in milestone 6, uses it too)
   ([ADR 0001](decisions/0001-protocol-ownership-and-extension-boundaries.md), "Custom
   transport"). Handler exceptions and `null` responses map to `NetworkFailure`; protocol
   tests show the deadline, size bounds, origin checks, and no-redirect policy still apply
@@ -413,14 +422,13 @@ PR C, example:
 - [x] Real-provider checks: Keycloak `acr` met (`["1"]`) and ignored (`urn:example:mfa` gives
   `AuthenticationRequirementNotMet`; the realm's clients now carry the `acr` client scope), Entra `xms_cc`
   claims request, and Auth0 `audience` (the access token's `aud`; skips until `CLIAUTH_AUTH0_AUDIENCE` is set).
-  Not run on a hosted runner yet (no Docker locally).
 - [x] Final-review fixes: a 401 after any redirect is returned unchanged (no renewal; the redirect sent no
   token), a step-up challenge on the resend throws, a bare `insufficient_user_authentication` gives an empty
   `StepUpChallenge`, and `StepUpRequiredException.ToString()` keeps the stack trace. Docs corrected to say
   `SocketsHttpHandler` drops `Authorization` on every redirect.
 - [x] Required checks green for PR C and merged (#25, `0030fbd`, hosted run 47711586003).
 - [x] A green providers workflow run on `main`.
-- [ ] Update the compatibility table's "MFA request" cells from it.
+- [x] Update the compatibility table's "MFA request" cells from it.
 
 Done when: the example CLI calls a protected API with automatic refresh, AOT-published,
 on all three OSes.
@@ -438,6 +446,8 @@ Packaging on its own branch, after milestones 3–5. In this order:
   three platform Stores, and `ProtectedTokenStore` offers the current OS's Store and probe in
   one call. A macOS-only Host can still reference `Storage.MacOS` alone
   ([ADR 0011](decisions/0011-protected-storage.md), "Platform selection package").
+- Revocation on logout. Done: when the Host asks for it, logout also revokes the refresh
+  token at the provider (RFC 7009).
 - Package metadata, license, security policy, and dependency review. Extensions must
   require exactly the same Core version.
 - Pack and smoke-test the packages from a clean consumer project (including an AOT

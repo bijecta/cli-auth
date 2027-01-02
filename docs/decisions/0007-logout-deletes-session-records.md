@@ -2,7 +2,7 @@
 
 Status: Accepted
 
-Date: 2026-10-30
+Date: 2026-10-30, extended 2027-01-02 (revocation at the provider)
 
 Supersedes the durable-tombstone item of [ADR 0005](0005-plaintext-persistence-first.md)
 and the corresponding tombstone requirements in the parent SPECS/ARCHITECTURE.
@@ -91,6 +91,60 @@ a missing session to be superseded now asserts that it commits. The internal
 `StoredSession.Removed` helper is removed. The parent SPECS (STORE-02, STORE-04,
 SESSION-01), ARCHITECTURE, and IMPLEMENTATION_PLAN replace tombstone wording with
 record removal.
+
+## Revocation at the provider (2027-01-02)
+
+Removing the record does not affect copies of the refresh token. A Host can ask
+logout to end the token at the provider too, with
+`new LogoutOptions(revokeRefreshToken: true)` (RFC 7009).
+
+It is off unless the Host asks. A provider may end more than this Session,
+including the User's Sessions elsewhere, and each such logout needs the network.
+
+Order: under the Session lease, read the refresh token and remove the record;
+release the lease; then call the provider. A provider or network problem never
+keeps the record or brings it back.
+
+The request is one `POST` with `token`, `token_type_hint=refresh_token`, and
+`client_id`. Core is a public client and sends no secret, and no
+`AdditionalAuthorizationParameters`. Core reads the discovery document and checks
+its issuer, but loads no signing keys: nothing is validated with them, and a key
+problem must not block a revocation. `revocation_endpoint` follows the same rule
+as every other endpoint (HTTPS or allowed loopback HTTP, on the issuer's origin
+or an allowed one), and redirects are not followed.
+
+| Situation | `RevocationOutcome` |
+|---|---|
+| Not asked for | `NotRequested` |
+| Status 200, whatever the body says, within the response-size limit | `Succeeded` |
+| No stored Session, or no refresh token in it | `Unsupported` |
+| No `revocation_endpoint` in discovery | `Unsupported` |
+| The provider answers `unsupported_token_type` | `Unsupported` |
+| Any other status, including 503 and redirects | `Failed` |
+| Discovery, network, or timeout failure; endpoint on an origin that is not allowed | `Failed` |
+| Stored Session unreadable | `Failed` |
+
+200 always counts as success, as RFC 7009 says, also for a token that was already
+invalid. There is one attempt and no retry, within 30 seconds for the whole
+remote step. The outcome carries no reason, and nothing from the provider's
+response reaches a message or an exception.
+
+Limits:
+
+- A failed revocation cannot be retried: the local copy of the token is gone.
+- Access tokens already issued may work until they expire.
+- The browser session at the provider may remain, so the next login may not ask
+  for a password.
+- What else ends depends on the provider. It may be only this login's session, or
+  every refresh token for the same User, application, and audience.
+- An access token from an environment variable is never revoked.
+
+Rejected:
+
+- **Revocation on by default:** safer after a theft, but every logout needs the
+  network and, with some provider settings, ends Sessions on other machines.
+- **A setting per Profile:** more public API for something a Host can pass at
+  logout.
 
 ## Alternatives considered
 

@@ -39,6 +39,7 @@ public static class TestIssuerEndpoints
                 ["jwks_uri"] = issuer + "/keys",
                 ["token_endpoint"] = issuer + "/token",
                 ["device_authorization_endpoint"] = issuer + "/device",
+                ["revocation_endpoint"] = issuer + "/revoke",
                 ["grant_types_supported"] = new[] { "urn:ietf:params:oauth:grant-type:device_code", "refresh_token" },
                 ["response_types_supported"] = new[] { "code" },
                 ["subject_types_supported"] = new[] { "public" },
@@ -71,6 +72,14 @@ public static class TestIssuerEndpoints
                 ["expires_in"] = 300,
                 ["interval"] = 1,
             });
+        });
+
+        group.MapPost("/revoke", async (HttpRequest request) =>
+        {
+            var form = await request.ReadFormAsync();
+            // An unknown token is also a success (RFC 7009).
+            RefreshTokens.TryRemove(form["token"].ToString(), out _);
+            return Results.Ok();
         });
 
         group.MapPost("/token", async (HttpRequest request) =>

@@ -189,8 +189,8 @@ No Core change for the rest:
 - The device `verification_uri` is `https://login.microsoft.com/device`, not on the issuer's host
   (`login.microsoftonline.com`). The existing `AllowedEndpointOrigins` option covers it. The sample CLI has no
   flag for that option yet.
-- Discovery has no `code_challenge_methods_supported` and no `revocation_endpoint`. Core accepts the first, and
-  revocation is deferred.
+- Discovery has no `code_challenge_methods_supported` and no `revocation_endpoint`. Core accepts the first. Without
+  the second, logout with revocation reports `Unsupported` (ADR 0007).
 - Sign-in pages keep inactive panels in the DOM, so the page automation identifies each page by its visible
   heading. The device confirmation page changed to "Approve sign-in on another device" (`#idBtn_Approve`), and the
   automation handles both versions.
@@ -266,10 +266,10 @@ name or branch enters Core (section 1 and ADR 0001).
   (Duende does not advertise it, section 2); the returned claim decides. Per-provider results (Keycloak with
   `acr` requested and met, requested and ignored; Entra with a claims request; Auth0 with `audience`) come with
   the example CLI and its provider workflow, and the compatibility table's "MFA request" cells change only
-  after a hosted run (section 1). The checks are in place and have not run on hosted CI yet: Keycloak `acr`
-  met and ignored (`BrowserIntegrationTests`; the realm's clients carry the `acr` client scope so Keycloak emits
-  the claim), Entra with `xms_cc` (`EntraScenarios`), and Auth0 with `audience` (`Auth0Scenarios`, which skips
-  until `CLIAUTH_AUTH0_AUDIENCE` is set).
+  after a hosted run (section 1). Hosted results: Keycloak `acr` met and ignored both behave as decided
+  (`BrowserIntegrationTests`; the realm's clients carry the `acr` client scope so Keycloak emits the claim), and
+  Entra accepts a claims request for `xms_cc` (`EntraScenarios`; the token's claims are not checked). Auth0 with
+  `audience` (`Auth0Scenarios`) has not run: it skips until `CLIAUTH_AUTH0_AUDIENCE` is set.
 
 ### Alternatives considered
 

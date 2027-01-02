@@ -33,6 +33,9 @@ public sealed record ProviderDefinition(
     IReadOnlyList<string>? RequiredExtras = null,
     TimeSpan? RefreshAhead = null)
 {
+    /// <summary>Whether discovery advertises a revocation endpoint; without one, logout reports Unsupported.</summary>
+    public bool SupportsRevocation { get; init; } = true;
+
     internal const string Prefix = "CLIAUTH_";
     internal const string RequiredProvidersVariable = "CLIAUTH_REQUIRED_PROVIDERS";
 

@@ -176,8 +176,8 @@ Consent denial is skipped: admin consent is granted, so the user is never asked.
 - Both registrations are public clients: no secret or certificate is created or sent.
 - Discovery advertises no `revocation_endpoint` and no `code_challenge_methods_supported`. Entra supports S256,
   and the library always sends it.
-- A used refresh token stays valid after rotation (*Rotates*). Logout only removes the local session, and the
-  library cannot revoke remotely.
+- A used refresh token stays valid after rotation (*Rotates*). Logout only removes the local Session: with no
+  `revocation_endpoint`, logout with revocation reports `Unsupported`.
 - The access token carries every consented permission, including ones the CLI did not request. Grant only the
   permissions the CLI needs.
 

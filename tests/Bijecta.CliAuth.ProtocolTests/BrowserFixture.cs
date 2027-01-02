@@ -20,7 +20,11 @@ internal sealed class BrowserFixture : HttpMessageHandler, ISystemBrowser
     internal readonly MemoryTokenStore Store = new();
     internal Dictionary<string, string>? Front;
     internal Dictionary<string, string>? Exchange;
-    internal int MetadataCalls, KeyCalls, TokenCalls, BrowserCalls, DeviceCalls;
+    internal int MetadataCalls, KeyCalls, TokenCalls, BrowserCalls, DeviceCalls, RevokeCalls;
+    // Advertised as revocation_endpoint when set.
+    internal string? RevocationEndpoint;
+    internal Dictionary<string, string>? RevokeRequest;
+    internal Func<CancellationToken, Task<HttpResponseMessage>>? OnRevokeRequest;
     internal bool Device;
     internal Dictionary<string, string>? DeviceRequest;
     internal Func<Dictionary<string, object>, Dictionary<string, object>>? ChangeDevice;
@@ -49,6 +53,7 @@ internal sealed class BrowserFixture : HttpMessageHandler, ISystemBrowser
         ProfileDefinition.Validate("protocol-tests", "work", Settings(port, origins), PersistenceMode.MemoryOnly);
     internal BrowserAuthenticationProtocol Protocol() => new(Time, this);
     internal RefreshTokenProtocol RefreshProtocol() => new(Time, this);
+    internal RevocationProtocol RevocationProtocol() => new(Time, this);
     internal CliAuthenticator Auth(IAuthenticationProtocol? protocol = null, OidcProfile? profile = null) => new([profile ?? Profile()], Store, protocol ?? new AuthenticationProtocol(Time, this), browser: this, timeProvider: Time);
     public async Task OpenAsync(Uri uri, CancellationToken cancellationToken = default)
     {
@@ -105,6 +110,7 @@ internal sealed class BrowserFixture : HttpMessageHandler, ISystemBrowser
                 metadata["device_authorization_endpoint"] = Issuer + "/device";
                 metadata["grant_types_supported"] = new[] { "authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:device_code" };
             }
+            if (RevocationEndpoint is not null) { metadata["revocation_endpoint"] = RevocationEndpoint; }
             return Json(ChangeMetadata?.Invoke(metadata) ?? metadata);
 
         }
@@ -156,6 +162,14 @@ internal sealed class BrowserFixture : HttpMessageHandler, ISystemBrowser
                 ["refresh_token"] = "synthetic-refresh"
             };
             return Json(ChangeTokens?.Invoke(token) ?? token);
+        }
+
+        // Any origin, so a token sent to the wrong place is still counted.
+        if (request.Method == HttpMethod.Post && uri.EndsWith("/revoke", StringComparison.Ordinal))
+        {
+            RevokeCalls++;
+            RevokeRequest = Query(await request.Content!.ReadAsStringAsync(ct));
+            return OnRevokeRequest is null ? new HttpResponseMessage(HttpStatusCode.OK) : await OnRevokeRequest(ct);
         }
 
         return new HttpResponseMessage(HttpStatusCode.NotFound);

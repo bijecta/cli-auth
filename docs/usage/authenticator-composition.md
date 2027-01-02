@@ -6,7 +6,8 @@ acquisition, and local logout work. Browser login now uses the real internal ada
 see [the walkthrough](browser-login.md). Login commit/race and revocation orchestration
 are also tested with an internal fake. Device login uses the same coordinator;
 see [device login](device-login.md). Token acquisition refreshes silently
-([ADR 0009](../decisions/0009-silent-refresh.md)); remote revocation remains deferred.
+([ADR 0009](../decisions/0009-silent-refresh.md)). Logout can also revoke the refresh
+token at the provider (see [Logout and revocation](#logout-and-revocation)).
 
 ## Direct construction
 
@@ -326,21 +327,43 @@ so a login that started from an existing session and finishes after logout is
 superseded. A login started while signed out is not fenced and commits its fresh
 credentials ([ADR 0007](../decisions/0007-logout-deletes-session-records.md)).
 
-When revocation is requested, copy the refresh token under the lease if readable,
-then commit local deletion and release the lease before remote work. A requested
-revocation with no usable refresh token reports Unsupported. An unreadable session
-can still be removed, reporting Failed for revocation. A deletion failure throws;
-it cannot report a successful logout or start revocation.
+Removal does not end the refresh token at the provider. A Host that wants that asks for
+it, and checks what happened:
 
-The optional revocation attempt has a 30-second TimeProvider-based cancellation
-budget and is awaited with that cancellation even if the adapter ignores it.
-Timeout or provider failure reports Failed while local removal stays committed.
-Caller cancellation remains OperationCanceledException; if it happens after local
-commit, it does not restore credentials. Completion of an older revocation never
-performs another deletion, so it cannot remove a newer login.
+```csharp
+var result = await auth.LogoutAsync("work", new LogoutOptions(revokeRefreshToken: true), cancellationToken);
+if (result.RevocationOutcome != RevocationOutcome.Succeeded)
+{
+    Console.Error.WriteLine("Logged out here. The refresh token may still be valid at the provider.");
+}
+```
 
-The default public adapter reports Unsupported for revocation. No live provider
-revocation or browser SSO logout is claimed by these fake-tested orchestration rules.
+Core reads the refresh token under the lease, removes the record, releases the lease, and
+only then sends one request to the provider's `revocation_endpoint`
+([ADR 0007](../decisions/0007-logout-deletes-session-records.md), "Revocation at the
+provider"). A deletion failure throws; it never reports a successful logout or starts
+revocation.
+
+| `RevocationOutcome` | Meaning |
+|---|---|
+| `NotRequested` | The Host did not ask. Logout made no network call |
+| `Succeeded` | The provider answered 200 |
+| `Unsupported` | There was no Session or refresh token to revoke, or the provider has no revocation endpoint or does not revoke refresh tokens |
+| `Failed` | Any other answer, no answer, an endpoint on an origin the Profile does not allow, or a stored Session that could not be read. The local record is still removed |
+
+The remote step has one attempt and 30 seconds in all. Timeout or provider failure
+reports `Failed`. Caller cancellation remains `OperationCanceledException`; if it happens
+after the record is removed, it does not restore credentials. Completion of an older
+revocation never performs another deletion, so it cannot remove a newer login.
+
+What revocation does not do:
+
+- A failed revocation cannot be retried: the local copy of the token is gone.
+- Access tokens already issued may work until they expire.
+- The browser session at the provider may remain, so the next login may not ask for a
+  password.
+- What else ends depends on the provider; see the [provider guides](../providers/README.md).
+- An access token from an environment variable is never revoked.
 
 ## Environment-variable override
 
@@ -411,9 +434,8 @@ tool token --print # prints that value, with no refresh and no network call
 ## Custom HTTP transport and proxies
 
 `CliAuthenticator` takes an optional trailing `httpMessageHandler` parameter: the innermost
-transport for discovery, login, and refresh. Remote revocation is not implemented yet; when
-it is, it will use the same handler. Without it, Core uses its own default transport. The
-contract is in the constructor's XML documentation and
+transport for discovery, login, refresh, and revocation. Without it, Core uses its own
+default transport. The contract is in the constructor's XML documentation and
 [ADR 0001](../decisions/0001-protocol-ownership-and-extension-boundaries.md), "Custom
 transport".
 

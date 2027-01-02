@@ -1,7 +1,7 @@
 namespace Bijecta.CliAuth.Core;
 
 /// <summary>Coordinates named profiles sharing one explicitly selected store and lock domain.</summary>
-/// <remarks>Browser login uses authorization code with PKCE. Device login uses host presentation and polling. Token acquisition refreshes silently under the session lock (ADR 0009). Remote revocation is deferred.</remarks>
+/// <remarks>Browser login uses authorization code with PKCE. Device login uses host presentation and polling. Token acquisition refreshes silently under the session lock (ADR 0009). Logout can also revoke the refresh token at the provider (ADR 0007).</remarks>
 public sealed class CliAuthenticator : ICliAuthenticator
 {
     private readonly SessionCoordinator _coordinator;
@@ -15,7 +15,7 @@ public sealed class CliAuthenticator : ICliAuthenticator
     /// <param name="browser">Optional host browser launcher; defaults to the system browser.</param>
     /// <param name="timeProvider">Clock for expiry decisions; defaults to the system clock.</param>
     /// <param name="sessionLeaseTimeout">Positive bounded wait for a Session lease; defaults to 30 seconds.</param>
-    /// <param name="httpMessageHandler">Optional innermost transport for discovery, login, refresh, and (once implemented) revocation,
+    /// <param name="httpMessageHandler">Optional innermost transport for discovery, login, refresh, and revocation,
     /// for example a <see cref="SocketsHttpHandler"/> with a proxy, custom CA validation, or client certificates.
     /// It must be thread-safe; the host owns and disposes it, and Core never disposes it. Core's per-request
     /// deadlines, response-size bounds, endpoint-origin checks, and no-redirect policy still apply, and handler

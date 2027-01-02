@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Smoke test of the Native AOT example CLI against the example API, with the example's own loopback test issuer:
-# signed out, device login, a protected call, automatic refresh, step-up (exit 5, then the MFA login), logout, and the
-# environment-token override. The CLI uses the host OS's protected store (the workflow prepares a keyring).
+# signed out, device login, a protected call, automatic refresh, step-up (exit 5, then the MFA login), logout with
+# revocation, and the environment-token override. The CLI uses the host OS's protected store (the workflow prepares a keyring).
 # Usage: example-smoke.sh <path to the bijecta-example binary> <path to the built Bijecta.CliAuth.Example.Api.dll>
 #        (scratch space: $RUNNER_TEMP)
 set -euo pipefail
@@ -99,9 +99,12 @@ envtoken=$(tr -d '\r\n' < "$work/tok")
 if [ -z "$envtoken" ]; then echo "token --print wrote nothing." >&2; exit 1; fi
 
 echo "== logout"
-run 0 "$work/o" "$work/e" logout
+run 0 "$work/o" "$work/e" logout --revoke
 grep -qF '"localSessionRemoved":true' "$work/o"
+grep -qF '"revocationOutcome":"Succeeded"' "$work/o"
 run 3 "$work/o" "$work/e" call /me
+run 0 "$work/o" "$work/e" logout
+grep -qF '"revocationOutcome":"NotRequested"' "$work/o"
 
 echo "== BIJECTA_EXAMPLE_TOKEN overrides the stored session"
 export BIJECTA_EXAMPLE_TOKEN=$envtoken

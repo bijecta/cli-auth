@@ -19,7 +19,7 @@ public sealed class CustomTransportTests
     public async Task PublicConstructorRoutesDiscoveryLoginRefreshAndRevocationThroughHandler()
     {
         using var f = new BrowserFixture();
-        f.ChangeMetadata = m => { m["revocation_endpoint"] = BrowserFixture.Issuer + "/revoke"; return m; };
+        f.RevocationEndpoint = BrowserFixture.Issuer + "/revoke";
         using var recorder = new RecordingHandler { InnerHandler = f };
         var auth = Public(f, recorder);
 
@@ -32,11 +32,9 @@ public sealed class CustomTransportTests
         Assert.Contains("GET " + Metadata, recorder.Requests);
         Assert.Contains("GET " + BrowserFixture.Issuer + "/keys", recorder.Requests);
         Assert.Equal(2, recorder.Requests.Count(r => r == "POST " + BrowserFixture.Issuer + "/token"));
-        Assert.Equal(f.MetadataCalls + f.KeyCalls + f.TokenCalls, recorder.Requests.Count);
-        // Remote revocation is still deferred in Core (the adapter reports Unsupported without a request).
-        // When it lands it uses the same transport; this assertion then becomes one POST and Succeeded.
-        Assert.Equal(RevocationOutcome.Unsupported, logout.RevocationOutcome);
-        Assert.DoesNotContain("POST " + BrowserFixture.Issuer + "/revoke", recorder.Requests);
+        Assert.Equal(f.MetadataCalls + f.KeyCalls + f.TokenCalls + f.RevokeCalls, recorder.Requests.Count);
+        Assert.Equal(RevocationOutcome.Succeeded, logout.RevocationOutcome);
+        Assert.Single(recorder.Requests, "POST " + BrowserFixture.Issuer + "/revoke");
     }
 
     [Fact(Timeout = 15_000)]
@@ -167,9 +165,7 @@ public sealed class CustomTransportTests
         {
             var uri = request.RequestUri!.AbsoluteUri;
             lock (_gate) { _requests.Add(request.Method.Method + " " + uri); }
-            return uri == BrowserFixture.Issuer + "/revoke"
-                ? Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK))
-                : base.SendAsync(request, ct);
+            return base.SendAsync(request, ct);
         }
 
         protected override void Dispose(bool disposing)

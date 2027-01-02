@@ -145,10 +145,4 @@ internal sealed class BrowserAuthenticationProtocol
             response.Raw ?? throw new CliAuthException(AuthErrorCode.ProtocolFailure), nonce, started,
             AuthenticationRequest.Effective(profile, options), ct).ConfigureAwait(false);
     }
-
-    public Task<RevocationOutcome> RevokeRefreshTokenAsync(OidcProfile profile, string refreshToken, CancellationToken ct)
-    {
-        ct.ThrowIfCancellationRequested();
-        return Task.FromResult(RevocationOutcome.Unsupported);
-    }
 }

@@ -10,13 +10,13 @@ section 5).
 
 [![Providers](https://github.com/bijecta/cli-auth/actions/workflows/providers.yml/badge.svg?branch=main)](https://github.com/bijecta/cli-auth/actions/workflows/providers.yml)
 
-| Provider | Browser PKCE | Device | Refresh | Rotation | Revocation advertised | MFA request | Guide |
+| Provider | Browser PKCE | Device | Refresh | Rotation | Revocation | MFA request | Guide |
 |---|---|---|---|---|---|---|---|
-| Keycloak | ✅ | ✅ | ✅ | Strict ✅ | Yes | not tested | [Keycloak](keycloak.md) |
-| Duende IdentityServer | ✅ | ✅ | ✅ | Strict ✅ | Yes | not tested | [Duende](duende.md) |
+| Keycloak | ✅ | ✅ | ✅ | Strict ✅ | ✅ | `acr` ✅ | [Keycloak](keycloak.md) |
+| Duende IdentityServer | ✅ | ✅ | ✅ | Strict ✅ | ✅ | not tested | [Duende](duende.md) |
 | Okta | not tested | not tested | not tested | not tested | not tested | not tested | — |
-| Auth0 | ✅ | ✅ | ✅ | Strict ✅ | Yes | not tested | [Auth0](auth0.md) |
-| Microsoft Entra ID | ✅ | ✅ | ✅ | Rotates ✅ | No | not tested | [Entra ID](entra.md) |
+| Auth0 | ✅ | ✅ | ✅ | Strict ✅ | not tested | not tested | [Auth0](auth0.md) |
+| Microsoft Entra ID | ✅ | ✅ | ✅ | Rotates ✅ | Not supported | `claims` accepted ⚠️ | [Entra ID](entra.md) |
 
 ### Legend
 
@@ -30,13 +30,20 @@ section 5).
 - **Rotation** describes what the provider does with a used refresh token: *None* (the same token stays valid),
   *Rotates* (a new token is issued; the old one is still accepted for a while), or *Strict* (reusing the old one
   is rejected). Not rotating is not a failure. The ✅ means the library handled that behaviour.
-- **Revocation advertised** records whether discovery lists a `revocation_endpoint`. The library does not call it
-  yet (remote revocation is deferred).
+- **Revocation** is whether logout can revoke the refresh token: the provider accepts the request and then
+  rejects that token. *Not supported* means discovery lists no `revocation_endpoint`.
 - **MFA request** is whether the provider honours `acr_values`, `max_age`, and `prompt=login`. The library
   detects an ignored request (it fails the login with `AuthenticationRequirementNotMet`) and matches `acr`
   strictly, so a ✅ also means the provider echoed the requested value
-  ([ADR 0010](../decisions/0010-provider-compatibility.md) section 6). Cells stay "not tested" until a hosted run.
-  The checks exist: Keycloak (`acr` met and ignored), Entra (`claims` request), and Auth0 (`audience`).
+  ([ADR 0010](../decisions/0010-provider-compatibility.md) section 6). The cell names what the hosted run covers;
+  `max_age` has no hosted check yet:
+  - Keycloak `acr` ✅: a requested `acr` that Keycloak reports is accepted, and a login where it ignores the
+    requested value fails and stores no Session. The test realm has no second factor, so this shows the `acr`
+    check, not an MFA prompt.
+  - Entra `claims` accepted ⚠️: a login with a `claims` request (`xms_cc`) succeeds. The test does not check the
+    resulting token, and no MFA policy is configured.
+  - Duende IdentityServer and Auth0: not tested. Auth0's `audience` check is about API access, not MFA; it skips
+    until `CLIAUTH_AUTH0_AUDIENCE` is set.
 
 ## Tested against
 

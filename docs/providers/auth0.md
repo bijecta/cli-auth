@@ -219,7 +219,9 @@ authorize the browser application for user access. Set `CLIAUTH_AUTH0_AUDIENCE` 
 ## Security notes
 
 - Native applications are public: keep the client secret unused, and never put it in a CLI.
-- Discovery advertises `revocation_endpoint` (`/oauth/revoke`); the library does not call it yet.
+- Logout with revocation calls the advertised `revocation_endpoint` (`/oauth/revoke`). With the tenant setting
+  **Refresh Token Revocation Deletes Grant** on, it can end the User's other Sessions for the same application and
+  audience.
 - Discovery lists `plain` alongside `S256`; the library always sends S256.
 - Without an `audience`, the access token is only good for Auth0's `/userinfo`. Calling your own API needs an
   access token for that API: set `audience` (see [Calling your own API](#calling-your-own-api)).

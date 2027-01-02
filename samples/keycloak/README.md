@@ -2,9 +2,9 @@
 
 A disposable public client with S256 required, no client secret, no password grant,
 and the single exact browser redirect `http://127.0.0.1:43821/callback/`. The sample selects
-MemoryOnly explicitly. Its session disappears when the CLI exits; no persistence,
-remote logout is demonstrated yet; the sample's persistent `token` command refreshes
-silently. A separate `bijecta-cli-device` public
+MemoryOnly explicitly. Its session disappears when the CLI exits, so `demo` shows no
+persistence or revocation. The persistent commands do: `token` refreshes silently, and
+`logout --revoke` also revokes the refresh token. A separate `bijecta-cli-device` public
 client enables device login with browser authorization disabled.
 
 The .NET file-based helper explicitly disables Native AOT. It runs using the
