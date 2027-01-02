@@ -47,6 +47,7 @@ browser prerequisites fail the suite instead of silently skipping its assertions
 | Cancel at login form | Cancelling while the real login form is visible saves no session and releases the listener |
 | Occupied callback port | Core fails before calling the browser launcher and leaves storage empty |
 | Silent refresh with rotation | The realm enables strict refresh-token rotation (`revokeRefreshToken`, no reuse). After login, the authenticator's clock is moved into the expiry margin; acquisition refreshes against Keycloak, commits the next generation with a new refresh token and the same epoch, and returns the new token from cache afterwards. Putting the used refresh token back makes Keycloak answer `invalid_grant`, which leaves a ReauthenticationRequired marker |
+| Revocation on logout | After a refresh, logout with revocation reports `Succeeded`. Putting the removed refresh token back makes Keycloak answer `invalid_grant` |
 
 The four device scenarios additionally cover:
 
@@ -87,7 +88,7 @@ Windows, Linux, and macOS without container/browser prerequisites. The separate
 Bijecta.CliAuth.IntegrationTests.slnx references the same Core project, this
 integration project, and the [provider tests](../Bijecta.CliAuth.ProviderTests/README.md).
 Its dedicated Linux CI job restores locked packages, builds, installs Chromium, runs
-all eleven tests here plus the provider harness tests (provider scenarios skip there),
+all twelve tests here plus the provider harness tests (provider scenarios skip there),
 and checks formatting.
 
 The extra solution is an execution boundary, not a separate implementation or a

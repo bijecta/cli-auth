@@ -54,6 +54,39 @@ public sealed class RefreshIntegrationTests(KeycloakFixture fixture, ITestOutput
         Assert.Null((await store.ReadAsync(key, ct))!.RefreshToken);
     }
 
+    [Fact(Timeout = 90_000)]
+    public async Task ARevokedRefreshTokenIsRejected()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var browser = await PlaywrightSystemBrowser.CreateAsync(fixture);
+        var store = new MemoryTokenStore();
+        var settings = fixture.Settings();
+        var key = KeycloakFixture.Key(settings);
+        var auth = new CliAuthenticator(settings, store, PersistenceMode.MemoryOnly, browser: browser);
+        try { await auth.LoginAsync("work", new LoginOptions(), ct); }
+        catch
+        {
+            output.WriteLine($"Browser stage: {browser.Stage}");
+            throw;
+        }
+        var loggedIn = (await store.ReadAsync(key, ct))!;
+        Assert.NotNull(loggedIn.RefreshToken);
+
+        // Revoke the token a refreshed Session holds, not only the one from login.
+        await auth.RenewAccessTokenAsync("work", loggedIn.AccessToken!, ct);
+        var current = (await store.ReadAsync(key, ct))!;
+        var logout = await auth.LogoutAsync("work", new LogoutOptions(revokeRefreshToken: true), ct);
+        Assert.True(logout.LocalSessionRemoved);
+        Assert.Equal(RevocationOutcome.Succeeded, logout.RevocationOutcome);
+
+        // Put the Session back, as a copied file would: Keycloak no longer accepts its refresh token.
+        await store.WriteAsync(key, current, ct);
+        var error = await Assert.ThrowsAsync<CliAuthException>(
+            () => auth.RenewAccessTokenAsync("work", current.AccessToken!, ct));
+        Assert.Equal(AuthErrorCode.ReauthenticationRequired, error.ErrorCode);
+        Assert.Equal("invalid_grant", error.ProviderErrorCode);
+    }
+
     private sealed class ShiftedClock : TimeProvider
     {
         internal TimeSpan Offset { get; set; }
