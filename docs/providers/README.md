@@ -10,13 +10,13 @@ section 5).
 
 [![Providers](https://github.com/bijecta/cli-auth/actions/workflows/providers.yml/badge.svg?branch=main)](https://github.com/bijecta/cli-auth/actions/workflows/providers.yml)
 
-| Provider | Browser PKCE | Device | Refresh | Rotation | Revocation advertised | MFA request | Guide |
+| Provider | Browser PKCE | Device | Refresh | Rotation | Revocation | MFA request | Guide |
 |---|---|---|---|---|---|---|---|
-| Keycloak | ✅ | ✅ | ✅ | Strict ✅ | Yes | `acr` ✅ | [Keycloak](keycloak.md) |
-| Duende IdentityServer | ✅ | ✅ | ✅ | Strict ✅ | Yes | not tested | [Duende](duende.md) |
+| Keycloak | ✅ | ✅ | ✅ | Strict ✅ | not tested | `acr` ✅ | [Keycloak](keycloak.md) |
+| Duende IdentityServer | ✅ | ✅ | ✅ | Strict ✅ | not tested | not tested | [Duende](duende.md) |
 | Okta | not tested | not tested | not tested | not tested | not tested | not tested | — |
-| Auth0 | ✅ | ✅ | ✅ | Strict ✅ | Yes | not tested | [Auth0](auth0.md) |
-| Microsoft Entra ID | ✅ | ✅ | ✅ | Rotates ✅ | No | `claims` accepted ⚠️ | [Entra ID](entra.md) |
+| Auth0 | ✅ | ✅ | ✅ | Strict ✅ | not tested | not tested | [Auth0](auth0.md) |
+| Microsoft Entra ID | ✅ | ✅ | ✅ | Rotates ✅ | Not supported | `claims` accepted ⚠️ | [Entra ID](entra.md) |
 
 ### Legend
 
@@ -30,8 +30,8 @@ section 5).
 - **Rotation** describes what the provider does with a used refresh token: *None* (the same token stays valid),
   *Rotates* (a new token is issued; the old one is still accepted for a while), or *Strict* (reusing the old one
   is rejected). Not rotating is not a failure. The ✅ means the library handled that behaviour.
-- **Revocation advertised** records whether discovery lists a `revocation_endpoint`. The library does not call it
-  yet (remote revocation is deferred).
+- **Revocation** is whether logout can revoke the refresh token: the provider accepts the request and then
+  rejects that token. *Not supported* means discovery lists no `revocation_endpoint`.
 - **MFA request** is whether the provider honours `acr_values`, `max_age`, and `prompt=login`. The library
   detects an ignored request (it fails the login with `AuthenticationRequirementNotMet`) and matches `acr`
   strictly, so a ✅ also means the provider echoed the requested value

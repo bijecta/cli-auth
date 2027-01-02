@@ -169,7 +169,7 @@ integration job. Test-host settings that differ from a production server:
 
 - Keep the client public with no secret, PKCE S256 required, and plain PKCE disallowed.
 - Serve IdentityServer over HTTPS. The library accepts HTTP issuers only for IP-literal loopback development.
-- Discovery advertises `revocation_endpoint`; the library does not call it yet (remote revocation is deferred).
+- Logout with revocation calls the advertised `revocation_endpoint`.
 - Discovery does not advertise `acr_values_supported` by default.
 
 ## Known limits and troubleshooting

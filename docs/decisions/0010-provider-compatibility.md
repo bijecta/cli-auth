@@ -189,8 +189,8 @@ No Core change for the rest:
 - The device `verification_uri` is `https://login.microsoft.com/device`, not on the issuer's host
   (`login.microsoftonline.com`). The existing `AllowedEndpointOrigins` option covers it. The sample CLI has no
   flag for that option yet.
-- Discovery has no `code_challenge_methods_supported` and no `revocation_endpoint`. Core accepts the first, and
-  revocation is deferred.
+- Discovery has no `code_challenge_methods_supported` and no `revocation_endpoint`. Core accepts the first. Without
+  the second, logout with revocation reports `Unsupported` (ADR 0007).
 - Sign-in pages keep inactive panels in the DOM, so the page automation identifies each page by its visible
   heading. The device confirmation page changed to "Approve sign-in on another device" (`#idBtn_Approve`), and the
   automation handles both versions.

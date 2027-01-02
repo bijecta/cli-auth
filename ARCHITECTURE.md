@@ -7,8 +7,6 @@ owns the command framework, user interaction, and presentation.
 This file describes what exists now. Libraries target `net10.0;net11.0` with C# 15 and
 stay Native AOT compatible. Progress, planned work, and verification evidence live in
 the [roadmap](docs/ROADMAP.md); domain terms are defined in the [glossary](GLOSSARY.md).
-Remote revocation is the one described behavior not yet available through the public
-API (see "Sessions, storage, and HTTP").
 
 ## Package boundaries
 
@@ -162,8 +160,8 @@ Status and ordinary local logout require no provider communication. A usable cac
 token can be returned without discovery. Refresh and explicitly requested remote
 revocation need the provider, but do not initiate interactive login. Logout
 commits deletion before optional revocation, releases the lease for remote work,
-and reports its outcome separately. The fake-tested revocation path has a 30-second
-cancellable deadline; the default public adapter currently reports Unsupported.
+and reports its outcome separately. Revocation is off unless the host asks for it, makes
+one attempt, and has a 30-second cancellable deadline.
 
 HTTP integration acquires tokens silently and attaches them only to configured
 destinations. It does not automatically follow redirects or replay requests. The

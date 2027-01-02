@@ -10,7 +10,7 @@ dotnet run --project samples/Bijecta.CliAuth.Example.Api -- --urls http://127.0.
 | --- | --- |
 | `GET /me` | Returns `{"subject": ...}` for a valid access token. |
 | `GET /admin` | Requires `acr` `urn:example:mfa`. Otherwise answers 401 with `WWW-Authenticate: Bearer error="insufficient_user_authentication", acr_values="urn:example:mfa"` (RFC 9470). |
-| `/issuer/...` | The test issuer: discovery, keys, device authorization, token. |
+| `/issuer/...` | The test issuer: discovery, keys, device authorization, token, revocation. |
 
 The test issuer is for the example and CI only; never a real identity provider. It approves every device login for the
 fixed user `example-user`, keeps its state in memory, and generates a new signing key each time the process starts.

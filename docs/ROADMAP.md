@@ -5,7 +5,7 @@ project is going and what "done" means for each milestone. Detailed checklists f
 an active milestone live in their own plan file (as [storage-plan.md](storage-plan.md)
 did for storage); architecture choices live in [ADRs](decisions/).
 
-Last updated: 2026-12-27.
+Last updated: 2027-01-02.
 
 This file is the only place that records progress and verification; README and
 ARCHITECTURE describe the project and link here. Terms follow the [glossary](../GLOSSARY.md).
@@ -60,9 +60,16 @@ HTTP and DI layer, then the first preview.
   has no warnings, AOT analysis of the new package is clean, and the sample's `probe` reports
   `Available`. CI covers `net10.0`, the other operating systems, their real key protectors,
   and Keycloak.
-- **Next action:** revoke the refresh token at the provider on logout (milestone 6), starting
-  with its own design. The option and result exist in Core; the provider call does not, so a
-  requested revocation reports `Unsupported`. Packaging follows.
+- Done (milestone 6): revocation on logout. When the Host asks for it, logout also revokes the
+  refresh token at the provider and reports the outcome
+  ([ADR 0007](decisions/0007-logout-deletes-session-records.md), "Revocation at the provider").
+  Both sample CLIs take `logout --revoke`. Verified on macOS with `net11.0`: the full solution's
+  tests pass, the build has no warnings, AOT analysis of the libraries is clean, the
+  AOT-published sample passes its smoke test, and the Duende scenarios pass. Hosted CI has not
+  run with this change yet: it covers `net10.0`, the other operating systems, Keycloak, and
+  the example CLI's smoke test. Auth0 and Entra ID run in the providers workflow. The
+  "Revocation" column of the [compatibility table](providers/README.md) waits for hosted runs.
+- **Next action:** packaging (milestone 6).
 
 ## Rules for every milestone
 
@@ -325,7 +332,7 @@ sessions, and scripts.
   [core contracts](usage/core-contracts.md).
 - [x] Custom `HttpClient` and proxy configuration for login and refresh (corporate proxies).
   `CliAuthenticator` takes an optional `HttpMessageHandler` as its innermost
-  transport for discovery, login, and refresh (remote revocation, still deferred, will use it)
+  transport for discovery, login, and refresh (revocation, added in milestone 6, uses it too)
   ([ADR 0001](decisions/0001-protocol-ownership-and-extension-boundaries.md), "Custom
   transport"). Handler exceptions and `null` responses map to `NetworkFailure`; protocol
   tests show the deadline, size bounds, origin checks, and no-redirect policy still apply
@@ -438,8 +445,8 @@ Packaging on its own branch, after milestones 3–5. In this order:
   three platform Stores, and `ProtectedTokenStore` offers the current OS's Store and probe in
   one call. A macOS-only Host can still reference `Storage.MacOS` alone
   ([ADR 0011](decisions/0011-protected-storage.md), "Platform selection package").
-- Revocation on logout: when the Host asks for it, logout also revokes the refresh token at
-  the provider (RFC 7009).
+- Revocation on logout. Done: when the Host asks for it, logout also revokes the refresh
+  token at the provider (RFC 7009).
 - Package metadata, license, security policy, and dependency review. Extensions must
   require exactly the same Core version.
 - Pack and smoke-test the packages from a clean consumer project (including an AOT
