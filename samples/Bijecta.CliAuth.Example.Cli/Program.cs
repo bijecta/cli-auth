@@ -64,13 +64,22 @@ login.SetAction((parse, ct) => Run.Execute(async () =>
     return 0;
 }, ct));
 
+var revoke = new Option<bool>("--revoke") { Description = "Also ask the provider to revoke the refresh token." };
 var logout = Add("logout", "Remove the stored session.");
+logout.Options.Add(revoke);
 logout.SetAction((parse, ct) => Run.Execute(async () =>
 {
     using var services = Services(parse);
-    var result = await Auth(services).LogoutAsync(new LogoutOptions(), ct);
+    var result = await Auth(services).LogoutAsync(new LogoutOptions(parse.GetValue(revoke)), ct);
     ExampleOutput.Print(new(Action: "logout", Profile: Setup.ProfileName, LocalSessionRemoved: result.LocalSessionRemoved,
         RevocationOutcome: result.RevocationOutcome));
+    var warning = result.RevocationOutcome switch
+    {
+        RevocationOutcome.Unsupported => "Warning: nothing was revoked at the provider: there was no refresh token, or the provider does not support revocation.",
+        RevocationOutcome.Failed => "Warning: the local session was removed, but revoking the refresh token failed. It may still be valid at the provider.",
+        _ => null
+    };
+    if (warning is not null) { Console.Error.WriteLine(warning); }
     return 0;
 }, ct));
 

@@ -234,16 +234,24 @@ list.SetAction((parse, cancellationToken) => Run(async () =>
     return 0;
 }, cancellationToken));
 
+var revoke = new Option<bool>("--revoke") { Description = "Also ask the provider to revoke the refresh token." };
 var logout = new Command("logout", "Remove one profile's stored session, including a corrupt or newer-version one.");
-Add(logout, storage, storageDir, profiles, issuer, clientId, scopes, port, allowHttp, proxy);
+Add(logout, revoke, storage, storageDir, profiles, issuer, clientId, scopes, port, allowHttp, proxy);
 logout.SetAction((parse, cancellationToken) => Run(async () =>
 {
     var (auth, profile, handler) = Persistent(parse);
     using var _ = handler;
     WarnIfEnvironmentToken();
-    var result = await auth.LogoutAsync(profile, new LogoutOptions(), cancellationToken);
+    var result = await auth.LogoutAsync(profile, new LogoutOptions(parse.GetValue(revoke)), cancellationToken);
     SampleOutput.Print(new(Action: "logout", Profile: profile, LocalSessionRemoved: result.LocalSessionRemoved,
         RevocationOutcome: result.RevocationOutcome));
+    var warning = result.RevocationOutcome switch
+    {
+        RevocationOutcome.Unsupported => "Warning: nothing was revoked at the provider: there was no refresh token, or the provider does not support revocation.",
+        RevocationOutcome.Failed => "Warning: the local session was removed, but revoking the refresh token failed. It may still be valid at the provider.",
+        _ => null
+    };
+    if (warning is not null) { Console.Error.WriteLine(warning); }
     return 0;
 }, cancellationToken));
 

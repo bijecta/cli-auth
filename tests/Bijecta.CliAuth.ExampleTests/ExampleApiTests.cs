@@ -53,6 +53,25 @@ public sealed class ExampleApiTests : IAsyncLifetime
             Headers = { Authorization = new AuthenticationHeaderValue("Bearer", token.Value) }
         }, TestContext.Current.CancellationToken);
 
+    private async Task<HttpResponseMessage> PostAsync(string path, CancellationToken ct, params (string, string)[] fields) =>
+        await _http.PostAsync(_origin + "/issuer/" + path,
+            new FormUrlEncodedContent(fields.ToDictionary(f => f.Item1, f => f.Item2)), ct);
+
+    private static async Task<JsonElement> ReadAsync(HttpResponseMessage reply, CancellationToken ct) =>
+        JsonDocument.Parse(await reply.Content.ReadAsStringAsync(ct)).RootElement.Clone();
+
+    // A device login against the test issuer, without the library.
+    private async Task<string> DeviceRefreshTokenAsync(CancellationToken ct)
+    {
+        var device = await ReadAsync(await PostAsync("device", ct, ("client_id", "bijecta-example-cli")), ct);
+        var grant = ("grant_type", "urn:ietf:params:oauth:grant-type:device_code");
+        var code = ("device_code", device.GetProperty("device_code").GetString()!);
+        using var pending = await PostAsync("token", ct, grant, code);
+        Assert.Equal("authorization_pending", (await ReadAsync(pending, ct)).GetProperty("error").GetString());
+        var tokens = await ReadAsync(await PostAsync("token", ct, grant, code), ct);
+        return tokens.GetProperty("refresh_token").GetString()!;
+    }
+
     [Fact(Timeout = 30_000)]
     public async Task DiscoveryDescribesTheDeviceFlow()
     {
@@ -63,6 +82,7 @@ public sealed class ExampleApiTests : IAsyncLifetime
         Assert.Equal(_origin + "/issuer/device", root.GetProperty("device_authorization_endpoint").GetString());
         Assert.Equal(_origin + "/issuer/token", root.GetProperty("token_endpoint").GetString());
         Assert.Equal(_origin + "/issuer/keys", root.GetProperty("jwks_uri").GetString());
+        Assert.Equal(_origin + "/issuer/revoke", root.GetProperty("revocation_endpoint").GetString());
         Assert.Contains("refresh_token", root.GetProperty("grant_types_supported").EnumerateArray().Select(e => e.GetString()));
     }
 
@@ -124,23 +144,27 @@ public sealed class ExampleApiTests : IAsyncLifetime
     [Fact(Timeout = 30_000)]
     public async Task ARotatedAwayRefreshTokenIsRejected()
     {
-        async Task<HttpResponseMessage> Post(string path, params (string, string)[] fields) =>
-            await _http.PostAsync(_origin + "/issuer/" + path,
-                new FormUrlEncodedContent(fields.ToDictionary(f => f.Item1, f => f.Item2)), TestContext.Current.CancellationToken);
-        async Task<JsonElement> Read(HttpResponseMessage reply) =>
-            JsonDocument.Parse(await reply.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).RootElement.Clone();
-
-        var device = await Read(await Post("device", ("client_id", "bijecta-example-cli")));
-        var grant = ("grant_type", "urn:ietf:params:oauth:grant-type:device_code");
-        var code = ("device_code", device.GetProperty("device_code").GetString()!);
-        using var pending = await Post("token", grant, code);
-        Assert.Equal("authorization_pending", (await Read(pending)).GetProperty("error").GetString());
-        var tokens = await Read(await Post("token", grant, code));
-        var old = ("refresh_token", tokens.GetProperty("refresh_token").GetString()!);
-        using var first = await Post("token", ("grant_type", "refresh_token"), old);
+        var ct = TestContext.Current.CancellationToken;
+        var old = ("refresh_token", await DeviceRefreshTokenAsync(ct));
+        using var first = await PostAsync("token", ct, ("grant_type", "refresh_token"), old);
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
-        using var reused = await Post("token", ("grant_type", "refresh_token"), old);
+        using var reused = await PostAsync("token", ct, ("grant_type", "refresh_token"), old);
         Assert.Equal(HttpStatusCode.BadRequest, reused.StatusCode);
-        Assert.Equal("invalid_grant", (await Read(reused)).GetProperty("error").GetString());
+        Assert.Equal("invalid_grant", (await ReadAsync(reused, ct)).GetProperty("error").GetString());
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task ARevokedRefreshTokenIsRejected()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var token = await DeviceRefreshTokenAsync(ct);
+        using var revoked = await PostAsync("revoke", ct, ("token", token));
+        Assert.Equal(HttpStatusCode.OK, revoked.StatusCode);
+        using var refresh = await PostAsync("token", ct, ("grant_type", "refresh_token"), ("refresh_token", token));
+        Assert.Equal(HttpStatusCode.BadRequest, refresh.StatusCode);
+        Assert.Equal("invalid_grant", (await ReadAsync(refresh, ct)).GetProperty("error").GetString());
+        // Revoking a token that is already invalid succeeds (RFC 7009).
+        using var again = await PostAsync("revoke", ct, ("token", token));
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
     }
 }

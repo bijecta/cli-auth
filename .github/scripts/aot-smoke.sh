@@ -70,6 +70,12 @@ smoke() {
   expect '"localSessionRemoved":true' logout --profile work
   expect '"localSessionRemoved":true' logout --profile personal
   if compgen -G "$dir/*.$extension" > /dev/null; then echo "Session records remain after logout."; exit 1; fi
+  # With no session left there is no token to revoke: no request, and a warning that says so.
+  out=$("$exe" logout --profile work --revoke "${args[@]}" 2> "$scratch/revoke.err")
+  echo "$out"
+  cat "$scratch/revoke.err"
+  grep -qF '"revocationOutcome":"Unsupported"' <<< "$out"
+  grep -qF 'nothing was revoked' "$scratch/revoke.err"
   # Logout warns that the variable still overrides token and status, and still works.
   BIJECTA_SAMPLE_TOKEN=x "$exe" logout --profile work "${args[@]}" 2> "$scratch/logout.err" > /dev/null
   cat "$scratch/logout.err"
