@@ -30,18 +30,8 @@ internal sealed class ProviderDiscovery(HttpClient http, TimeProvider time)
             var start = time.GetTimestamp();
             try
             {
-                using var response = await http.GetAsync(profile.Issuer.OriginalString.TrimEnd('/') + "/.well-known/openid-configuration", ct).ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode)
-                {
-                    throw new CliAuthException(AuthErrorCode.DiscoveryFailed);
-                }
-
-                using var json = ProtocolJson.Parse(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
+                using var json = await LoadDocumentAsync(profile, ct).ConfigureAwait(false);
                 var root = json.RootElement;
-                if (ProtocolJson.Required(root, "issuer") != profile.Issuer.OriginalString)
-                {
-                    throw new CliAuthException(AuthErrorCode.DiscoveryFailed);
-                }
 
                 Uri? authorization = null;
                 Uri? device = null;
@@ -88,6 +78,58 @@ internal sealed class ProviderDiscovery(HttpClient http, TimeProvider time)
         finally
         {
             entry.Gate.Release();
+        }
+    }
+
+    // Revocation needs neither signing keys nor other endpoints, and a problem with them must not block it.
+    // Not cached: a process logs out once. Null means the provider advertises no endpoint.
+    internal async Task<Uri?> GetRevocationEndpointAsync(OidcProfile profile, CancellationToken ct)
+    {
+        try
+        {
+            using var json = await LoadDocumentAsync(profile, ct).ConfigureAwait(false);
+            var root = json.RootElement;
+            return !root.TryGetProperty("revocation_endpoint", out var value) || value.ValueKind == JsonValueKind.Null
+                ? null
+                : Endpoint(profile, ProtocolJson.Required(root, "revocation_endpoint"));
+        }
+        catch (CliAuthException)
+        {
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            throw new CliAuthException(AuthErrorCode.DiscoveryFailed);
+        }
+    }
+
+    // The caller maps raw exceptions and disposes the document.
+    private async Task<JsonDocument> LoadDocumentAsync(OidcProfile profile, CancellationToken ct)
+    {
+        using var response = await http.GetAsync(profile.Issuer.OriginalString.TrimEnd('/') + "/.well-known/openid-configuration", ct).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new CliAuthException(AuthErrorCode.DiscoveryFailed);
+        }
+
+        var json = ProtocolJson.Parse(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
+        try
+        {
+            if (ProtocolJson.Required(json.RootElement, "issuer") != profile.Issuer.OriginalString)
+            {
+                throw new CliAuthException(AuthErrorCode.DiscoveryFailed);
+            }
+
+            return json;
+        }
+        catch
+        {
+            json.Dispose();
+            throw;
         }
     }
 

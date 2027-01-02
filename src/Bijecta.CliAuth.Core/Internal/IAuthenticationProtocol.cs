@@ -13,5 +13,7 @@ internal interface IAuthenticationProtocol
     Task<ValidatedRefresh> RefreshAsync(OidcProfile profile, string refreshToken, string subject,
         IReadOnlyList<string> grantedScopes, CancellationToken ct);
 
+    // One attempt. Returns Succeeded, Unsupported or Failed when the provider gives an answer, and throws when there is
+    // none; the coordinator reports that as Failed.
     Task<RevocationOutcome> RevokeRefreshTokenAsync(OidcProfile profile, string refreshToken, CancellationToken ct);
 }
